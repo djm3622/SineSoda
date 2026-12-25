@@ -21,6 +21,15 @@ SINESODA_TEST(FrequencyScalesRoundTrip) {
   }
 }
 
+SINESODA_TEST(FrequencyScalesMatchPublishedValues) {
+  using sinesoda::dsp::scaleFromHertz;
+  SINESODA_EXPECT_NEAR(scaleFromHertz(1000.0, FrequencyScale::Mel), 1000.0, 0.02);
+  SINESODA_EXPECT_NEAR(scaleFromHertz(1000.0, FrequencyScale::Bark), 8.53, 0.01);
+  SINESODA_EXPECT_NEAR(scaleFromHertz(1000.0, FrequencyScale::Erb), 15.62, 0.01);
+  SINESODA_EXPECT_NEAR(scaleFromHertz(8000.0, FrequencyScale::Mel), 2840.0, 0.1);
+  SINESODA_EXPECT_NEAR(scaleFromHertz(8000.0, FrequencyScale::Erb), 33.3, 0.1);
+}
+
 SINESODA_TEST(NoteFrequencyConversionUsesConfigurableTuning) {
   SINESODA_EXPECT_NEAR(sinesoda::dsp::noteNumberFromHertz(440.0), 69.0, 1.0e-12);
   SINESODA_EXPECT_NEAR(sinesoda::dsp::hertzFromNoteNumber(69.0), 440.0, 1.0e-12);
@@ -30,6 +39,7 @@ SINESODA_TEST(NoteFrequencyConversionUsesConfigurableTuning) {
 SINESODA_TEST(DecibelConversionHandlesSilenceAndUnity) {
   SINESODA_EXPECT_NEAR(sinesoda::dsp::amplitudeToDb(1.0F), 0.0, 1.0e-6);
   SINESODA_EXPECT_NEAR(sinesoda::dsp::amplitudeToDb(0.0F, -120.0F), -120.0, 1.0e-6);
+  SINESODA_EXPECT_NEAR(sinesoda::dsp::amplitudeToDb(0.1F), -20.0, 1.0e-4);
   SINESODA_EXPECT_NEAR(sinesoda::dsp::dbToAmplitude(-6.0205999F), 0.5, 1.0e-5);
 }
 

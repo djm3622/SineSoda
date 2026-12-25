@@ -1,8 +1,9 @@
 #pragma once
 
 #include <atomic>
-#include <memory>
+#include <cstddef>
 #include <exception>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -31,6 +32,10 @@ class TransformCancelled final : public std::exception {
 
 // Row centers used by CQT, VQT, and the wavelet banks.
 [[nodiscard]] std::vector<double> geometricCenters(const AnalysisSettings& settings);
+
+// Window length in samples of every CQT or VQT row. Their sum is the cost of one
+// frame in multiply-adds.
+[[nodiscard]] std::vector<std::size_t> constantQWindowLengths(const AnalysisSettings& settings);
 
 // Resets every field that the selected transform does not use to its default,
 // so two settings that would produce the same analysis compare equal.
