@@ -102,8 +102,8 @@ The validator does not check what the editor looks like.
 ### Results for 2.0.0
 
 - The plug-in code in a Linux VST3 module without graphics: 47/47 standard and
-  537/537 extensive tests passed. That module was built before the drawing and
-  analysis-thread changes were merged.
+  537/537 extensive tests passed. That module had the new drawing and
+  analysis-thread code, but not yet the new transform code.
 - The release archives for macOS and Windows go through both suites in GitHub
   Actions. See the run for the release tag.
 
