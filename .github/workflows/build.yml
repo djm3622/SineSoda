@@ -1,0 +1,103 @@
+name: build
+
+# Shared by ci.yml and release.yml, so a release passes the same checks.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag that must match the version in config.h
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  core:
+    name: Core tests with sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Core tests
+        run: make sanitize
+      - name: Plug-in wrapper tests
+        run: make test-plugin
+
+  plugin:
+    name: Plug-in for ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            label: macOS universal
+            archive: SineSoda-macOS-universal.zip
+            generator: -G Ninja -DSINESODA_UNIVERSAL_MACOS=ON
+          - os: windows-2022
+            label: Windows x64
+            archive: SineSoda-Windows-x64.zip
+            generator: -G "Visual Studio 17 2022" -A x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure
+        run: >-
+          cmake -S . -B build/release ${{ matrix.generator }}
+          -DCMAKE_BUILD_TYPE=Release
+          -DSINESODA_BUILD_BENCHMARKS=OFF
+      - name: Build and test
+        run: |
+          cmake --build build/release --config Release --target SineSoda-vst3 SineSodaTests
+          ctest --test-dir build/release -C Release --output-on-failure
+      - name: Package
+        run: |
+          mkdir package
+          cp -R build/release/out/SineSoda.vst3 package/
+          cp LICENSE package/LICENSE.txt
+          cp THIRD_PARTY_NOTICES.txt package/
+          cp docs/INSTALL.md package/
+          cmake -E chdir package cmake -E tar cf "../${{ matrix.archive }}" --format=zip \
+            SineSoda.vst3 LICENSE.txt THIRD_PARTY_NOTICES.txt INSTALL.md
+          cmake -E sha256sum "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
+      # From here on, test the archive people will download.
+      - name: Check the archive
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir unpacked
+          cmake -E chdir unpacked cmake -E tar xf "../${{ matrix.archive }}"
+          test -s unpacked/LICENSE.txt
+          test -s unpacked/THIRD_PARTY_NOTICES.txt
+          python3 tools/check_bundle.py unpacked/SineSoda.vst3 ${TAG:+--tag "$TAG"}
+      - name: Check the macOS signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 unpacked/SineSoda.vst3
+      - name: Build Steinberg's validator
+        run: |
+          cmake -S _deps/vst3sdk-src -B build/validator ${{ matrix.generator }} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
+            -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF
+          cmake --build build/validator --config Release --target validator
+      - name: Load the plug-in in the validator
+        run: |
+          validator="$(find build/validator/bin -type f \( -name validator -o -name validator.exe \) | head -n 1)"
+          test -n "$validator"
+          "$validator" unpacked/SineSoda.vst3
+          "$validator" -e unpacked/SineSoda.vst3 | tail -n 5
+          if [ "$RUNNER_OS" = macOS ] && arch -x86_64 /usr/bin/true; then
+            echo "Intel half, under Rosetta:"
+            arch -x86_64 "$validator" unpacked/SineSoda.vst3 | tail -n 5
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.archive }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
+          if-no-files-found: error

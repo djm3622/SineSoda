@@ -58,6 +58,13 @@
       "cacheVariables": {
         "SINESODA_ENABLE_SANITIZERS": "ON"
       }
+    },
+    {
+      "name": "plugin-harness",
+      "inherits": "sanitize",
+      "cacheVariables": {
+        "SINESODA_BUILD_PLUGIN_HARNESS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -80,6 +87,11 @@
     {
       "name": "sanitize",
       "configurePreset": "sanitize"
+    },
+    {
+      "name": "plugin-harness",
+      "configurePreset": "plugin-harness",
+      "targets": "SineSodaPluginTests"
     }
   ],
   "testPresets": [
@@ -95,6 +107,18 @@
       "configurePreset": "sanitize",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "plugin-harness",
+      "configurePreset": "plugin-harness",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "SineSodaPluginTests"
+        }
       }
     }
   ]

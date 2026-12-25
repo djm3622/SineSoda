@@ -1,0 +1,33 @@
+// Windows resources for the plug-in. CMake fills in the names between @ signs.
+// The font's name keeps its quotation marks: iPlug2 strips the first and last
+// character of every name when it looks one up.
+"Roboto-Regular.ttf" TTF "@_sinesoda_font@"
+
+1 VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x2L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "David Millard"
+            VALUE "FileDescription", "SineSoda spectrogram analyzer (VST3)"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "SineSoda"
+            VALUE "LegalCopyright", "Copyright 2026 David Millard"
+            VALUE "OriginalFilename", "SineSoda.vst3"
+            VALUE "ProductName", "SineSoda"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END

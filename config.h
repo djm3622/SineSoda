@@ -2,8 +2,8 @@
 
 #define PLUG_NAME "SineSoda"
 #define PLUG_MFR "David Millard"
-#define PLUG_VERSION_HEX 0x00010000
-#define PLUG_VERSION_STR "1.0.0"
+#define PLUG_VERSION_HEX 0x00020000
+#define PLUG_VERSION_STR "2.0.0"
 #define PLUG_UNIQUE_ID 'SnSd'
 #define PLUG_MFR_ID 'Dmrd'
 #define PLUG_URL_STR "https://github.com/djm3622/SineSoda"
@@ -22,7 +22,7 @@
 #define PLUG_DOES_MIDI_IN 0
 #define PLUG_DOES_MIDI_OUT 0
 #define PLUG_DOES_MPE 0
-#define PLUG_DOES_STATE_CHUNKS 0
+#define PLUG_DOES_STATE_CHUNKS 1
 #define PLUG_HAS_UI 1
 #define PLUG_WIDTH 1100
 #define PLUG_HEIGHT 700
