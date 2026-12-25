@@ -319,7 +319,7 @@ a {
 /* ---------- Transform viewer ---------- */
 
 .viewer { padding-bottom: 56px; }
-.stage { --axis: 60px; }
+.stage { --axis: 60px; border-radius: 0; }
 
 .plot {
   position: relative;
