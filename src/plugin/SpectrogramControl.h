@@ -1,17 +1,15 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "IControl.h"
 #include "sinesoda/dsp/AnalysisSettings.h"
-#include "sinesoda/dsp/SpectralFrame.h"
 #include "sinesoda/runtime/AnalysisEngine.h"
 #include "sinesoda/ui/AxisLayout.h"
+#include "sinesoda/ui/SpectrogramHistory.h"
 #include "sinesoda/ui/SpectrogramRaster.h"
 
 inline constexpr char kSineSodaFontId[] = "SineSodaSans";
@@ -25,16 +23,13 @@ enum class SineSodaPalette {
   WaveCandy,
 };
 
-enum class SineSodaDisplayScale {
-  Native = 0,
-  Logarithmic,
-  Linear,
-};
+using SineSodaDisplayScale = sinesoda::ui::DisplayScale;
 
 class SpectrogramControl final : public iplug::igraphics::IControl {
  public:
   SpectrogramControl(const iplug::igraphics::IRECT& bounds,
-                     sinesoda::runtime::AnalysisEngine& engine);
+                     sinesoda::runtime::AnalysisEngine& engine,
+                     sinesoda::ui::SpectrogramHistory& history);
 
   void Draw(iplug::igraphics::IGraphics& graphics) override;
   void OnMouseWheel(float x, float y, const iplug::igraphics::IMouseMod& modifier,
@@ -51,14 +46,8 @@ class SpectrogramControl final : public iplug::igraphics::IControl {
                           double maximumFrequency);
 
  private:
-  struct HistoryColumn {
-    std::vector<float> decibels;
-    std::uint64_t endSample = 0;
-  };
-
-  [[nodiscard]] float frequencyToNormalized(float frequency, std::size_t index) const noexcept;
-  [[nodiscard]] float frequencyToNormalizedForAxis(float frequency) const noexcept;
-  [[nodiscard]] double fractionalBandIndex(float frequency) const noexcept;
+  [[nodiscard]] bool isChroma() const noexcept;
+  [[nodiscard]] sinesoda::ui::FrequencyAxis frequencyAxis() const noexcept;
   [[nodiscard]] std::pair<float, float> analysisFrequencyRange() const noexcept;
   [[nodiscard]] sinesoda::ui::FrequencyViewport frequencyViewport() const noexcept;
   [[nodiscard]] iplug::igraphics::IRECT plotBounds() const noexcept;
@@ -70,8 +59,8 @@ class SpectrogramControl final : public iplug::igraphics::IControl {
   void drawSpectrogram(iplug::igraphics::IGraphics& graphics, const iplug::igraphics::IRECT& plot);
   void drawSpectrogramFallback(iplug::igraphics::IGraphics& graphics,
                                const iplug::igraphics::IRECT& plot) const;
-  [[nodiscard]] bool updateSpectrogramRaster(iplug::igraphics::IGraphics& graphics,
-                                             const iplug::igraphics::IRECT& plot);
+  [[nodiscard]] bool updateRaster(const iplug::igraphics::IRECT& plot);
+  [[nodiscard]] bool uploadRaster(iplug::igraphics::IGraphics& graphics, bool pixelsChanged);
   void drawPianoKeyboard(iplug::igraphics::IGraphics& graphics,
                          const iplug::igraphics::IRECT& keyboard,
                          const iplug::igraphics::IRECT& plot) const;
@@ -83,10 +72,8 @@ class SpectrogramControl final : public iplug::igraphics::IControl {
                         const iplug::igraphics::IRECT& plot) const;
 
   sinesoda::runtime::AnalysisEngine& engine_;
-  sinesoda::dsp::TransformKind transform_ = sinesoda::dsp::TransformKind::Stft;
+  sinesoda::ui::SpectrogramHistory& history_;
   sinesoda::dsp::TransformKind selectedTransform_ = sinesoda::dsp::TransformKind::Stft;
-  std::vector<float> centerFrequencies_;
-  std::deque<HistoryColumn> history_;
   SineSodaPalette palette_ = SineSodaPalette::Viridis;
   SineSodaDisplayScale displayScale_ = SineSodaDisplayScale::Logarithmic;
   float floorDb_ = -96.0F;
@@ -96,19 +83,16 @@ class SpectrogramControl final : public iplug::igraphics::IControl {
   std::size_t requestedHopSamples_ = 512;
   float requestedMinimumFrequency_ = 20.0F;
   float requestedMaximumFrequency_ = 20000.0F;
-  double viewportCenterMidiNote_ = std::numeric_limits<double>::quiet_NaN();
   float mouseX_ = 0.0F;
   float mouseY_ = 0.0F;
-  std::uint64_t historyRevision_ = 1;
-  std::uint64_t uploadedRevision_ = 0;
-  std::uint64_t lastDroppedSamples_ = 0;
-  std::uint64_t lastDroppedFrames_ = 0;
-  std::string lastStatusMessage_;
-  std::vector<std::uint8_t> rasterPixels_;
-  std::vector<sinesoda::ui::BandInterpolation> rasterBandInterpolations_;
-  std::vector<float> rasterNormalizedBands_;
+  sinesoda::ui::RecentDrops recentDroppedSamples_;
+  sinesoda::ui::RecentDrops recentDroppedFrames_;
+  std::string warning_;
+  sinesoda::ui::SpectrogramRaster raster_;
+  bool rasterStale_ = true;
+  std::uint64_t rasterGeneration_ = 0;
   void* rasterContext_ = nullptr;
   int rasterImageId_ = -1;
-  int rasterWidth_ = 0;
-  int rasterHeight_ = 0;
+  int rasterImageWidth_ = 0;
+  int rasterImageHeight_ = 0;
 };
