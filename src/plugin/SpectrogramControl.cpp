@@ -2,17 +2,19 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <limits>
 #include <string>
+#include <string_view>
 
 #include "IGraphics.h"
 #ifdef IGRAPHICS_NANOVG
 #include "nanovg.h"
 #endif
 #include "sinesoda/dsp/FrequencyScale.h"
-#include "sinesoda/ui/AxisLayout.h"
+#include "sinesoda/dsp/SpectralFrame.h"
 
 using namespace iplug::igraphics;
 
@@ -74,19 +76,6 @@ std::string noteNameFromFrequency(float frequency) {
   return noteName(midiNote);
 }
 
-std::string formatTimeTick(double seconds, bool showSign = true) {
-  char text[32]{};
-  const char* sign = showSign && seconds > 0.0 ? "-" : "";
-  if (seconds < 1.0) {
-    std::snprintf(text, sizeof(text), "%s%.0f ms", sign, seconds * 1000.0);
-  } else if (seconds < 10.0) {
-    std::snprintf(text, sizeof(text), "%s%.2g s", sign, seconds);
-  } else {
-    std::snprintf(text, sizeof(text), "%s%.0f s", sign, seconds);
-  }
-  return text;
-}
-
 std::string formatDbTick(float decibels) {
   if (std::abs(decibels) < 0.05F) {
     return "0";
@@ -97,11 +86,28 @@ std::string formatDbTick(float decibels) {
   return text;
 }
 
+double nowSeconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+std::uint32_t packColor(const IColor& color) noexcept {
+  return std::bit_cast<std::uint32_t>(
+      std::array{static_cast<std::uint8_t>(color.R), static_cast<std::uint8_t>(color.G),
+                 static_cast<std::uint8_t>(color.B), std::uint8_t{255}});
+}
+
+const IColor kPlotBackground(255, 3, 6, 11);
+
 }  // namespace
 
 SpectrogramControl::SpectrogramControl(const IRECT& bounds,
-                                       sinesoda::runtime::AnalysisEngine& engine)
-    : IControl(bounds), engine_(engine) {}
+                                       sinesoda::runtime::AnalysisEngine& engine,
+                                       sinesoda::ui::SpectrogramHistory& history)
+    : IControl(bounds),
+      engine_(engine),
+      history_(history),
+      recentDroppedSamples_(engine.droppedSamples()),
+      recentDroppedFrames_(engine.droppedFrames()) {}
 
 void SpectrogramControl::Tick() {
   if (paused_) {
@@ -109,47 +115,30 @@ void SpectrogramControl::Tick() {
   }
 
   sinesoda::dsp::SpectralFrame frame;
-  const auto maximumColumns = static_cast<std::size_t>(std::clamp(mRECT.W(), 64.0F, 1024.0F));
   std::size_t framesRead = 0;
   while (framesRead < 256 && engine_.tryPopFrame(frame)) {
-    const bool nonMonotonicTime = !history_.empty() && frame.endSample <= history_.back().endSample;
-    const bool geometryChanged = frame.centerFrequencies.size() != centerFrequencies_.size() ||
-                                 (!frame.centerFrequencies.empty() && !centerFrequencies_.empty() &&
-                                  (frame.centerFrequencies.front() != centerFrequencies_.front() ||
-                                   frame.centerFrequencies.back() != centerFrequencies_.back()));
-    if (frame.transform != transform_ || nonMonotonicTime || geometryChanged) {
-      history_.clear();
-      transform_ = frame.transform;
-      centerFrequencies_ = frame.centerFrequencies;
-      viewportCenterMidiNote_ = std::numeric_limits<double>::quiet_NaN();
-    }
-
-    HistoryColumn column;
-    column.endSample = frame.endSample;
-    column.decibels.reserve(frame.magnitudes.size());
-    for (const float magnitude : frame.magnitudes) {
-      column.decibels.push_back(sinesoda::dsp::amplitudeToDb(magnitude));
-    }
-    history_.push_back(std::move(column));
-    while (history_.size() > maximumColumns) {
-      history_.pop_front();
-    }
+    history_.append(frame, sinesoda::ui::kMaximumRasterWidth);
     ++framesRead;
   }
 
-  const std::string status = engine_.statusMessage();
-  const std::uint64_t droppedSamples = engine_.droppedSamples();
-  const std::uint64_t droppedFrames = engine_.droppedFrames();
-  const bool statusChanged = status != lastStatusMessage_ ||
-                             droppedSamples != lastDroppedSamples_ ||
-                             droppedFrames != lastDroppedFrames_;
-  lastStatusMessage_ = status;
-  lastDroppedSamples_ = droppedSamples;
-  lastDroppedFrames_ = droppedFrames;
-  if (framesRead != 0) {
-    ++historyRevision_;
+  const double now = nowSeconds();
+  recentDroppedSamples_.update(engine_.droppedSamples(), now);
+  recentDroppedFrames_.update(engine_.droppedFrames(), now);
+  const std::uint64_t droppedSamples = recentDroppedSamples_.amount(now);
+  const std::uint64_t droppedFrames = recentDroppedFrames_.amount(now);
+  std::string warning = engine_.statusMessage();
+  const auto addWarning = [&warning](const std::string& text) {
+    warning += (warning.empty() ? "" : "  |  ") + text;
+  };
+  if (droppedSamples != 0) {
+    addWarning("audio backlog: " + std::to_string(droppedSamples) + " samples dropped");
   }
-  if (framesRead != 0 || statusChanged) {
+  if (droppedFrames != 0) {
+    addWarning("display backlog: " + std::to_string(droppedFrames) + " frames dropped");
+  }
+  const bool warningChanged = warning != warning_;
+  warning_ = std::move(warning);
+  if (framesRead != 0 || warningChanged) {
     SetDirty(false);
   }
 }
@@ -159,17 +148,6 @@ void SpectrogramControl::SetDisplaySettings(SineSodaPalette palette, SineSodaDis
                                             sinesoda::dsp::TransformKind selectedTransform,
                                             double sampleRate, std::size_t requestedHopSamples,
                                             double minimumFrequency, double maximumFrequency) {
-  bool displayChanged = false;
-  bool rasterChanged = false;
-  if (selectedTransform != selectedTransform_) {
-    selectedTransform_ = selectedTransform;
-    transform_ = selectedTransform;
-    centerFrequencies_.clear();
-    history_.clear();
-    viewportCenterMidiNote_ = std::numeric_limits<double>::quiet_NaN();
-    displayChanged = true;
-    rasterChanged = true;
-  }
   const float nextFloor = std::min(floorDb, ceilingDb - 6.0F);
   const double nextSampleRate =
       std::isfinite(sampleRate) && sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -182,13 +160,15 @@ void SpectrogramControl::SetDisplaySettings(SineSodaPalette palette, SineSodaDis
           ? static_cast<float>(maximumFrequency)
           : std::max(nextMinimumFrequency + 1.0F, 20000.0F);
 
-  rasterChanged = rasterChanged || palette != palette_ || scale != displayScale_ ||
-                  nextFloor != floorDb_ || ceilingDb != ceilingDb_;
-  displayChanged = displayChanged || rasterChanged || paused != paused_ ||
-                   nextSampleRate != sampleRate_ || nextHopSamples != requestedHopSamples_ ||
-                   nextMinimumFrequency != requestedMinimumFrequency_ ||
-                   nextMaximumFrequency != requestedMaximumFrequency_;
+  const bool rasterChanged = palette != palette_ || scale != displayScale_ ||
+                             nextFloor != floorDb_ || ceilingDb != ceilingDb_;
+  const bool displayChanged =
+      rasterChanged || paused != paused_ || selectedTransform != selectedTransform_ ||
+      nextSampleRate != sampleRate_ || nextHopSamples != requestedHopSamples_ ||
+      nextMinimumFrequency != requestedMinimumFrequency_ ||
+      nextMaximumFrequency != requestedMaximumFrequency_;
 
+  selectedTransform_ = selectedTransform;
   palette_ = palette;
   displayScale_ = scale;
   floorDb_ = nextFloor;
@@ -201,9 +181,7 @@ void SpectrogramControl::SetDisplaySettings(SineSodaPalette palette, SineSodaDis
     paused_ = paused;
     engine_.setDisplayConsumerActive(!paused_);
   }
-  if (rasterChanged) {
-    ++historyRevision_;
-  }
+  rasterStale_ = rasterStale_ || rasterChanged;
   if (displayChanged) {
     SetDirty(false);
   }
@@ -230,7 +208,8 @@ void SpectrogramControl::Draw(IGraphics& graphics) {
   drawColorBar(graphics, colorBarBounds);
   drawHoverReadout(graphics, plot);
 
-  const auto titleTransform = history_.empty() ? selectedTransform_ : transform_;
+  const auto titleTransform =
+      history_.columns().empty() ? selectedTransform_ : history_.transform();
   graphics.DrawText(IText(13.0F, IColor(255, 230, 235, 244), kSineSodaFontId, EAlign::Near),
                     std::string(sinesoda::dsp::transformName(titleTransform)).c_str(),
                     header.GetPadded(-11.0F, 0.0F, -220.0F, 0.0F));
@@ -241,7 +220,7 @@ void SpectrogramControl::Draw(IGraphics& graphics) {
       displayPixelSeconds, sinesoda::ui::chooseTimeTickSeconds(displayPixelSeconds * 90.0)};
   std::snprintf(cadence, sizeof(cadence), "%.2f ms / px   |   %s / div",
                 displayPixelSeconds * 1000.0,
-                formatTimeTick(axisScale.majorTickSeconds, false).c_str());
+                sinesoda::ui::formatSeconds(axisScale.majorTickSeconds).c_str());
   const IRECT cadenceBounds(header.L + 190.0F, header.T, header.R - 78.0F, header.B);
   graphics.DrawText(IText(10.0F, IColor(255, 126, 142, 164), kSineSodaFontId, EAlign::Far), cadence,
                     cadenceBounds);
@@ -255,26 +234,11 @@ void SpectrogramControl::Draw(IGraphics& graphics) {
   graphics.DrawRect(IColor(220, 39, 51, 69), plot, nullptr, 1.0F);
   graphics.DrawLine(IColor(230, 74, 222, 202), plot.R, plot.T, plot.R, plot.B, nullptr, 1.0F);
 
-  std::string status = engine_.statusMessage();
-  const std::uint64_t droppedSamples = engine_.droppedSamples();
-  const std::uint64_t droppedFrames = engine_.droppedFrames();
-  if (droppedSamples != 0) {
-    if (!status.empty()) {
-      status += "  |  ";
-    }
-    status += "audio backlog: " + std::to_string(droppedSamples) + " samples dropped";
-    if (droppedFrames != 0) {
-      status += ", " + std::to_string(droppedFrames) + " display frames dropped";
-    }
-  } else if (droppedFrames != 0 && !paused_) {
-    if (!status.empty()) {
-      status += "  |  ";
-    }
-    status += "display backlog: " + std::to_string(droppedFrames) + " frames dropped";
-  }
-  const bool hasWarning = !status.empty();
+  const bool hasWarning = !paused_ && !warning_.empty();
+  std::string status = warning_;
   if (!hasWarning) {
-    status = "REAL-TIME  |  new frames enter at the right edge and move left";
+    status = paused_ ? "PAUSED  |  this picture is kept until the display is live again"
+                     : "REAL-TIME  |  new frames enter at the right edge and move left";
     if (displayScale_ == SineSodaDisplayScale::Logarithmic) {
       status += "  |  LOG: full piano range";
     } else if (frequencyViewport().scrollable) {
@@ -287,145 +251,108 @@ void SpectrogramControl::Draw(IGraphics& graphics) {
 }
 
 void SpectrogramControl::drawSpectrogram(IGraphics& graphics, const IRECT& plot) {
-  graphics.FillRect(IColor(255, 3, 6, 11), plot);
-  if (history_.empty() || centerFrequencies_.empty()) {
+  graphics.FillRect(kPlotBackground, plot);
+  if (history_.columns().empty() || history_.centerFrequencies().empty()) {
     return;
   }
 
+  const bool pixelsChanged = updateRaster(plot);
 #ifdef IGRAPHICS_NANOVG
-  if (updateSpectrogramRaster(graphics, plot)) {
+  if (uploadRaster(graphics, pixelsChanged)) {
     auto* context = static_cast<NVGcontext*>(graphics.GetDrawContext());
-    const IRECT imageBounds = plot;
     nvgSave(context);
     nvgBeginPath(context);
-    nvgRect(context, imageBounds.L, imageBounds.T, imageBounds.W(), imageBounds.H());
-    nvgFillPaint(context, nvgImagePattern(context, imageBounds.L, imageBounds.T, imageBounds.W(),
-                                          imageBounds.H(), 0.0F, rasterImageId_, 1.0F));
+    nvgRect(context, plot.L, plot.T, plot.W(), plot.H());
+    nvgFillPaint(context, nvgImagePattern(context, plot.L, plot.T, plot.W(), plot.H(), 0.0F,
+                                          rasterImageId_, 1.0F));
     nvgFill(context);
     nvgRestore(context);
     return;
   }
+#else
+  static_cast<void>(pixelsChanged);
 #endif
 
   drawSpectrogramFallback(graphics, plot);
 }
 
-bool SpectrogramControl::updateSpectrogramRaster(IGraphics& graphics, const IRECT& plot) {
+bool SpectrogramControl::updateRaster(const IRECT& plot) {
+  const auto dimensions = sinesoda::ui::makeRasterDimensions(plot.W(), plot.H());
+  if (rasterStale_ || rasterGeneration_ != history_.generation() ||
+      dimensions.width != raster_.dimensions().width ||
+      dimensions.height != raster_.dimensions().height) {
+    const auto axis = frequencyAxis();
+    std::vector<float> positions(axis.centers.size());
+    for (std::size_t band = 0; band < positions.size(); ++band) {
+      positions[band] = axis.bandPosition(band);
+    }
+
+    sinesoda::ui::RasterStyle style;
+    for (std::size_t index = 0; index < style.palette.size(); ++index) {
+      style.palette[index] = packColor(
+          paletteColor(static_cast<float>(index) / static_cast<float>(style.palette.size() - 1)));
+    }
+    style.background = packColor(kPlotBackground);
+    style.floorDb = floorDb_;
+    style.ceilingDb = ceilingDb_;
+    raster_.reset(dimensions, positions, style);
+    rasterStale_ = false;
+    rasterGeneration_ = history_.generation();
+  }
+  return raster_.update(history_);
+}
+
+bool SpectrogramControl::uploadRaster(IGraphics& graphics, bool pixelsChanged) {
 #ifdef IGRAPHICS_NANOVG
   auto* context = static_cast<NVGcontext*>(graphics.GetDrawContext());
-  if (context == nullptr || history_.empty() || centerFrequencies_.empty()) {
+  if (context == nullptr) {
     return false;
   }
 
-  const auto dimensions = sinesoda::ui::makeRasterDimensions(plot.W(), plot.H());
-  const int width = dimensions.width;
-  const int height = dimensions.height;
+  const auto dimensions = raster_.dimensions();
+  const auto* pixels = reinterpret_cast<const unsigned char*>(raster_.pixels().data());
   const bool contextChanged = rasterContext_ != context;
-  const bool dimensionsChanged = rasterWidth_ != width || rasterHeight_ != height;
-  if (!contextChanged && !dimensionsChanged && uploadedRevision_ == historyRevision_ &&
-      rasterImageId_ > 0) {
-    return true;
-  }
-
-  rasterWidth_ = width;
-  rasterHeight_ = height;
-  rasterPixels_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U);
-  rasterBandInterpolations_.resize(static_cast<std::size_t>(height));
-  rasterNormalizedBands_.resize(centerFrequencies_.size());
-
-  for (std::size_t band = 0; band < centerFrequencies_.size(); ++band) {
-    rasterNormalizedBands_[band] = frequencyToNormalized(centerFrequencies_[band], band);
-  }
-  sinesoda::ui::makeBandInterpolations(rasterNormalizedBands_, rasterBandInterpolations_);
-
-  constexpr std::size_t paletteResolution = 1024;
-  std::array<IColor, paletteResolution> paletteLookup{};
-  for (std::size_t index = 0; index < paletteLookup.size(); ++index) {
-    paletteLookup[index] =
-        paletteColor(static_cast<float>(index) / static_cast<float>(paletteLookup.size() - 1));
-  }
-
-  const IColor plotBackground(255, 3, 6, 11);
-  for (std::size_t pixel = 0; pixel < rasterPixels_.size(); pixel += 4) {
-    rasterPixels_[pixel] = static_cast<std::uint8_t>(plotBackground.R);
-    rasterPixels_[pixel + 1] = static_cast<std::uint8_t>(plotBackground.G);
-    rasterPixels_[pixel + 2] = static_cast<std::uint8_t>(plotBackground.B);
-    rasterPixels_[pixel + 3] = 255;
-  }
-
-  const std::size_t visibleColumns = std::min(history_.size(), static_cast<std::size_t>(width));
-  const std::size_t firstColumn = history_.size() - visibleColumns;
-  const int firstPixelColumn = width - static_cast<int>(visibleColumns);
-  const float dbRange = std::max(1.0F, ceilingDb_ - floorDb_);
-  for (std::size_t columnIndex = 0; columnIndex < visibleColumns; ++columnIndex) {
-    const auto& values = history_[firstColumn + columnIndex].decibels;
-    if (values.empty()) {
-      continue;
-    }
-    const int x = firstPixelColumn + static_cast<int>(columnIndex);
-    for (int row = 0; row < height; ++row) {
-      const std::size_t rowIndex = static_cast<std::size_t>(row);
-      const float db =
-          sinesoda::ui::interpolateBandValue(values, rasterBandInterpolations_[rowIndex]);
-      const float normalizedDb = std::clamp((db - floorDb_) / dbRange, 0.0F, 1.0F);
-      const std::size_t paletteIndex = static_cast<std::size_t>(
-          std::lround(normalizedDb * static_cast<float>(paletteLookup.size() - 1)));
-      const IColor& color = paletteLookup[paletteIndex];
-      const std::size_t pixel =
-          (rowIndex * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4U;
-      rasterPixels_[pixel] = static_cast<std::uint8_t>(color.R);
-      rasterPixels_[pixel + 1] = static_cast<std::uint8_t>(color.G);
-      rasterPixels_[pixel + 2] = static_cast<std::uint8_t>(color.B);
-      rasterPixels_[pixel + 3] = 255;
-    }
-  }
-
-  if (contextChanged || dimensionsChanged || rasterImageId_ <= 0) {
+  if (contextChanged || rasterImageId_ <= 0 || rasterImageWidth_ != dimensions.width ||
+      rasterImageHeight_ != dimensions.height) {
     if (!contextChanged && rasterImageId_ > 0) {
       nvgDeleteImage(context, rasterImageId_);
     }
     rasterContext_ = context;
-    rasterImageId_ = nvgCreateImageRGBA(context, width, height, 0, rasterPixels_.data());
-  } else {
-    nvgUpdateImage(context, rasterImageId_, rasterPixels_.data());
+    rasterImageWidth_ = dimensions.width;
+    rasterImageHeight_ = dimensions.height;
+    rasterImageId_ = nvgCreateImageRGBA(context, dimensions.width, dimensions.height, 0, pixels);
+  } else if (pixelsChanged) {
+    nvgUpdateImage(context, rasterImageId_, pixels);
   }
-  uploadedRevision_ = historyRevision_;
   return rasterImageId_ > 0;
 #else
   static_cast<void>(graphics);
-  static_cast<void>(plot);
+  static_cast<void>(pixelsChanged);
   return false;
 #endif
 }
 
+// Paints the same raster with rectangles where no image can be uploaded.
 void SpectrogramControl::drawSpectrogramFallback(IGraphics& graphics, const IRECT& plot) const {
-  const std::size_t visibleColumns =
-      std::min(history_.size(), static_cast<std::size_t>(std::max(1.0F, std::floor(plot.W()))));
-  const std::size_t firstColumn = history_.size() - visibleColumns;
-  for (std::size_t columnIndex = 0; columnIndex < visibleColumns; ++columnIndex) {
-    const auto& values = history_[firstColumn + columnIndex].decibels;
-    const float xRight = plot.R - static_cast<float>(visibleColumns - 1 - columnIndex);
-    const float xLeft = xRight - 1.0F;
-    const std::size_t bandCount = std::min(values.size(), centerFrequencies_.size());
-    for (std::size_t band = 0; band < bandCount; ++band) {
-      const float current = frequencyToNormalized(centerFrequencies_[band], band);
-      const float below =
-          band == 0
-              ? current
-              : 0.5F * (frequencyToNormalized(centerFrequencies_[band - 1], band - 1) + current);
-      const float above =
-          band + 1 == bandCount
-              ? current
-              : 0.5F * (current + frequencyToNormalized(centerFrequencies_[band + 1], band + 1));
-      const float visibleBelow = std::clamp(below, 0.0F, 1.0F);
-      const float visibleAbove = std::clamp(above, 0.0F, 1.0F);
-      if (visibleAbove <= visibleBelow) {
-        continue;
+  const auto& pixels = raster_.pixels();
+  const std::size_t width = static_cast<std::size_t>(raster_.dimensions().width);
+  const std::size_t height = static_cast<std::size_t>(raster_.dimensions().height);
+  const float pixelWidth = plot.W() / static_cast<float>(width);
+  const float pixelHeight = plot.H() / static_cast<float>(height);
+  for (std::size_t x = 0; x < width; ++x) {
+    const float left = plot.L + static_cast<float>(x) * pixelWidth;
+    for (std::size_t top = 0; top < height;) {
+      const std::uint32_t pixel = pixels[top * width + x];
+      std::size_t bottom = top + 1;
+      while (bottom < height && pixels[bottom * width + x] == pixel) {
+        ++bottom;
       }
-      const float normalizedDb = (values[band] - floorDb_) / std::max(1.0F, ceilingDb_ - floorDb_);
-      graphics.FillRect(paletteColor(normalizedDb),
-                        IRECT(xLeft, normalizedToY(visibleAbove, plot), xRight,
-                              normalizedToY(visibleBelow, plot)));
+      const auto channels = std::bit_cast<std::array<std::uint8_t, 4>>(pixel);
+      graphics.FillRect(
+          IColor(255, channels[0], channels[1], channels[2]),
+          IRECT(left, plot.T + static_cast<float>(top) * pixelHeight, left + pixelWidth,
+                plot.T + static_cast<float>(bottom) * pixelHeight));
+      top = bottom;
     }
   }
 }
@@ -434,8 +361,7 @@ void SpectrogramControl::OnMouseWheel(float x, float y, const IMouseMod& modifie
   const IRECT plot = plotBounds();
   const IRECT frequencyArea(mRECT.L + 9.0F, plot.T, plot.R, plot.B);
   if (!frequencyArea.Contains(x, y) || delta == 0.0F ||
-      displayScale_ == SineSodaDisplayScale::Logarithmic ||
-      transform_ == sinesoda::dsp::TransformKind::Chroma) {
+      displayScale_ == SineSodaDisplayScale::Logarithmic || isChroma()) {
     return;
   }
 
@@ -451,8 +377,8 @@ void SpectrogramControl::OnMouseWheel(float x, float y, const IMouseMod& modifie
   if (next.centerMidiNote == current.centerMidiNote) {
     return;
   }
-  viewportCenterMidiNote_ = next.centerMidiNote;
-  ++historyRevision_;
+  history_.setViewportCenterNote(next.centerMidiNote);
+  rasterStale_ = true;
   SetDirty(false);
 }
 
@@ -469,92 +395,31 @@ void SpectrogramControl::OnMouseOut() {
 }
 
 void SpectrogramControl::OnResize() {
-  ++historyRevision_;
-  uploadedRevision_ = 0;
+  rasterStale_ = true;  // The height also decides how many notes are visible.
   SetDirty(false);
 }
 
-float SpectrogramControl::frequencyToNormalized(float frequency, std::size_t index) const noexcept {
-  if (centerFrequencies_.size() < 2) {
-    return 0.5F;
-  }
-  if (transform_ == sinesoda::dsp::TransformKind::Chroma) {
-    return static_cast<float>(index) / static_cast<float>(centerFrequencies_.size() - 1);
-  }
-
-  const auto viewport = frequencyViewport();
-  const float low = static_cast<float>(viewport.lowHertz);
-  const float high = static_cast<float>(viewport.highHertz);
-  if (displayScale_ == SineSodaDisplayScale::Logarithmic) {
-    return std::log(std::max(frequency, std::numeric_limits<float>::min()) / low) /
-           std::log(high / low);
-  }
-  if (displayScale_ == SineSodaDisplayScale::Native) {
-    const double lowerIndex = fractionalBandIndex(low);
-    const double upperIndex = fractionalBandIndex(high);
-    return static_cast<float>((static_cast<double>(index) - lowerIndex) /
-                              std::max(upperIndex - lowerIndex, 1.0e-12));
-  }
-  return (frequency - low) / (high - low);
+bool SpectrogramControl::isChroma() const noexcept {
+  return history_.transform() == sinesoda::dsp::TransformKind::Chroma;
 }
 
-float SpectrogramControl::frequencyToNormalizedForAxis(float frequency) const noexcept {
-  const auto viewport = frequencyViewport();
-  const float low = static_cast<float>(viewport.lowHertz);
-  const float high = static_cast<float>(viewport.highHertz);
-  if (displayScale_ == SineSodaDisplayScale::Logarithmic) {
-    return std::log(std::max(frequency, std::numeric_limits<float>::min()) / low) /
-           std::log(high / low);
-  }
-  if (displayScale_ == SineSodaDisplayScale::Linear) {
-    return (frequency - low) / (high - low);
-  }
-
-  if (centerFrequencies_.size() < 2) {
-    return std::log(std::max(frequency, std::numeric_limits<float>::min()) / low) /
-           std::log(high / low);
-  }
-
-  const double lowerIndex = fractionalBandIndex(low);
-  const double upperIndex = fractionalBandIndex(high);
-  return static_cast<float>((fractionalBandIndex(frequency) - lowerIndex) /
-                            std::max(upperIndex - lowerIndex, 1.0e-12));
-}
-
-double SpectrogramControl::fractionalBandIndex(float frequency) const noexcept {
-  if (centerFrequencies_.size() < 2) {
-    return 0.0;
-  }
-  const auto upper =
-      std::lower_bound(centerFrequencies_.begin(), centerFrequencies_.end(), frequency);
-  if (upper == centerFrequencies_.begin()) {
-    return 0.0F;
-  }
-  if (upper == centerFrequencies_.end()) {
-    return static_cast<double>(centerFrequencies_.size() - 1);
-  }
-  const std::size_t upperIndex = static_cast<std::size_t>(upper - centerFrequencies_.begin());
-  const float lowerFrequency = centerFrequencies_[upperIndex - 1];
-  const float upperFrequency = centerFrequencies_[upperIndex];
-  const float fraction =
-      (frequency - lowerFrequency) / std::max(upperFrequency - lowerFrequency, 1.0e-12F);
-  return static_cast<double>(upperIndex - 1) + static_cast<double>(fraction);
+sinesoda::ui::FrequencyAxis SpectrogramControl::frequencyAxis() const noexcept {
+  return {displayScale_, isChroma(), frequencyViewport(), history_.centerFrequencies()};
 }
 
 std::pair<float, float> SpectrogramControl::analysisFrequencyRange() const noexcept {
-  const float low = centerFrequencies_.empty() ? requestedMinimumFrequency_
-                                               : std::max(centerFrequencies_.front(), 1.0F);
-  const float high = centerFrequencies_.empty() ? std::max(requestedMaximumFrequency_, low + 1.0F)
-                                                : std::max(centerFrequencies_.back(), low + 1.0F);
+  const auto& centers = history_.centerFrequencies();
+  const float low = centers.empty() ? requestedMinimumFrequency_ : std::max(centers.front(), 1.0F);
+  const float high =
+      std::max(centers.empty() ? requestedMaximumFrequency_ : centers.back(), low + 1.0F);
   return {low, high};
 }
 
 sinesoda::ui::FrequencyViewport SpectrogramControl::frequencyViewport() const noexcept {
   const auto [lowFrequency, highFrequency] = analysisFrequencyRange();
-  const bool fitFullRange = displayScale_ == SineSodaDisplayScale::Logarithmic ||
-                            transform_ == sinesoda::dsp::TransformKind::Chroma;
+  const bool fitFullRange = displayScale_ == SineSodaDisplayScale::Logarithmic || isChroma();
   return sinesoda::ui::makeFrequencyViewport(lowFrequency, highFrequency, plotBounds().H(),
-                                             fitFullRange, viewportCenterMidiNote_);
+                                             fitFullRange, history_.viewportCenterNote());
 }
 
 IRECT SpectrogramControl::plotBounds() const noexcept {
@@ -572,13 +437,8 @@ float SpectrogramControl::normalizedToY(float normalized, const IRECT& plot) con
 }
 
 double SpectrogramControl::analysisSecondsPerColumn() const noexcept {
-  if (history_.size() >= 2 && sampleRate_ > 0.0) {
-    const std::uint64_t newest = history_.back().endSample;
-    for (auto previous = history_.rbegin() + 1; previous != history_.rend(); ++previous) {
-      if (previous->endSample < newest) {
-        return static_cast<double>(newest - previous->endSample) / sampleRate_;
-      }
-    }
+  if (!history_.columns().empty() && history_.secondsPerColumn() > 0.0) {
+    return history_.secondsPerColumn();
   }
   return sinesoda::ui::makeTimeAxisScale(sampleRate_, requestedHopSamples_).secondsPerColumn;
 }
@@ -652,7 +512,7 @@ IColor SpectrogramControl::paletteColor(float normalized) const noexcept {
 void SpectrogramControl::drawPianoKeyboard(IGraphics& graphics, const IRECT& keyboard,
                                            const IRECT& plot) const {
   graphics.FillRect(IColor(255, 13, 18, 29), keyboard);
-  if (transform_ == sinesoda::dsp::TransformKind::Chroma) {
+  if (isChroma()) {
     for (int pitchClass = 0; pitchClass < 12; ++pitchClass) {
       const float lower = static_cast<float>(pitchClass) / 12.0F;
       const float upper = static_cast<float>(pitchClass + 1) / 12.0F;
@@ -670,6 +530,7 @@ void SpectrogramControl::drawPianoKeyboard(IGraphics& graphics, const IRECT& key
                         IRECT(keyboard.L, top, keyboard.R - 5.0F, bottom));
     }
   } else {
+    const auto axis = frequencyAxis();
     const auto [lowFrequencyValue, highFrequencyValue] = analysisFrequencyRange();
     const double lowFrequency = lowFrequencyValue;
     const double highFrequency = highFrequencyValue;
@@ -683,8 +544,8 @@ void SpectrogramControl::drawPianoKeyboard(IGraphics& graphics, const IRECT& key
           sinesoda::dsp::hertzFromNoteNumber(static_cast<double>(midiNote) - 0.5));
       const float upperFrequency = static_cast<float>(
           sinesoda::dsp::hertzFromNoteNumber(static_cast<double>(midiNote) + 0.5));
-      const float top = normalizedToY(frequencyToNormalizedForAxis(upperFrequency), plot);
-      const float bottom = normalizedToY(frequencyToNormalizedForAxis(lowerFrequency), plot);
+      const float top = normalizedToY(axis.frequencyPosition(upperFrequency), plot);
+      const float bottom = normalizedToY(axis.frequencyPosition(lowerFrequency), plot);
       if (bottom <= plot.T || top >= plot.B || bottom - top < 0.25F) {
         continue;
       }
@@ -700,9 +561,9 @@ void SpectrogramControl::drawPianoKeyboard(IGraphics& graphics, const IRECT& key
       graphics.DrawRect(IColor(180, 45, 54, 70), row, nullptr, 0.8F);
 
       const bool octaveBoundary = positiveModulo(midiNote, 12) == 0;
-      const float centerY = normalizedToY(frequencyToNormalizedForAxis(static_cast<float>(
-                                              sinesoda::dsp::hertzFromNoteNumber(midiNote))),
-                                          plot);
+      const float centerY = normalizedToY(
+          axis.frequencyPosition(static_cast<float>(sinesoda::dsp::hertzFromNoteNumber(midiNote))),
+          plot);
       graphics.DrawLine(octaveBoundary ? IColor(78, 126, 157, 190) : IColor(25, 151, 174, 199),
                         plot.L, centerY, plot.R, centerY, nullptr, 1.0F);
 
@@ -753,7 +614,7 @@ void SpectrogramControl::drawTimeGrid(IGraphics& graphics, const IRECT& plot,
     const float x = plot.R - static_cast<float>(age / columnSeconds);
     graphics.DrawLine(IColor(58, 169, 191, 214), x, plot.T, x, plot.B, nullptr, 1.0F);
     graphics.DrawLine(IColor(210, 92, 113, 140), x, ruler.T, x, ruler.T + 5.0F, nullptr, 1.0F);
-    const std::string label = age == 0.0 ? "NOW" : formatTimeTick(age);
+    const std::string label = age == 0.0 ? "NOW" : "-" + sinesoda::ui::formatSeconds(age);
     const float labelCenter = std::clamp(x, plot.L + 34.0F, plot.R - 25.0F);
     graphics.DrawText(labelText, label.c_str(),
                       IRECT(labelCenter - 34.0F, ruler.T + 4.0F, labelCenter + 34.0F, ruler.B));
@@ -794,48 +655,37 @@ void SpectrogramControl::drawColorBar(IGraphics& graphics, const IRECT& bounds) 
 }
 
 void SpectrogramControl::drawHoverReadout(IGraphics& graphics, const IRECT& plot) const {
-  if (!mMouseIsOver || centerFrequencies_.empty() || history_.empty() ||
-      !plot.Contains(mouseX_, mouseY_)) {
+  const auto& columns = history_.columns();
+  const auto& centers = history_.centerFrequencies();
+  if (!mMouseIsOver || centers.empty() || columns.empty() || !plot.Contains(mouseX_, mouseY_)) {
     return;
   }
 
-  const float normalizedY = std::clamp((plot.B - mouseY_) / plot.H(), 0.0F, 1.0F);
-  std::size_t nearestBand = 0;
-  float nearestDistance = std::numeric_limits<float>::max();
-  for (std::size_t band = 0; band < centerFrequencies_.size(); ++band) {
-    const float distance =
-        std::abs(frequencyToNormalized(centerFrequencies_[band], band) - normalizedY);
-    if (distance < nearestDistance) {
-      nearestDistance = distance;
-      nearestBand = band;
-    }
-  }
-
-  const std::size_t visibleColumns =
-      std::min(history_.size(), static_cast<std::size_t>(std::max(1.0F, std::floor(plot.W()))));
-  const auto dimensions = sinesoda::ui::makeRasterDimensions(plot.W(), plot.H());
-  const float fromRight =
-      sinesoda::ui::rasterColumnOffsetFromRight(mouseX_, plot.L, plot.R, dimensions.width);
-  const std::size_t offset = static_cast<std::size_t>(std::floor(fromRight));
-  if (offset >= visibleColumns) {
+  // Read back exactly the row and column that were drawn under the pointer.
+  const auto dimensions = raster_.dimensions();
+  const std::size_t age = sinesoda::ui::rasterColumnAge(mouseX_, plot.L, plot.R, dimensions.width);
+  if (age >= columns.size()) {
     return;
   }
-  const auto& column = history_[history_.size() - 1 - offset].decibels;
-  if (nearestBand >= column.size()) {
-    return;
-  }
+  const auto& decibels = columns[columns.size() - 1 - age].decibels;
+  const auto& row =
+      raster_.rows()[sinesoda::ui::rasterPixelAt(mouseY_, plot.T, plot.B, dimensions.height)];
+  const auto reading = sinesoda::ui::readRow(decibels, row);
 
   graphics.DrawLine(IColor(175, 77, 224, 203), mouseX_, plot.T, mouseX_, plot.B);
   graphics.DrawLine(IColor(175, 77, 224, 203), plot.L, mouseY_, plot.R, mouseY_);
-  char readout[128]{};
-  const std::string pitch = transform_ == sinesoda::dsp::TransformKind::Chroma
-                                ? noteName(static_cast<int>(nearestBand), false)
-                                : noteNameFromFrequency(centerFrequencies_[nearestBand]);
-  const std::string frequency = formatFrequency(centerFrequencies_[nearestBand]);
-  const double ageSeconds = static_cast<double>(offset) * analysisSecondsPerColumn();
-  std::snprintf(readout, sizeof(readout), "%s  ·  %s  |  %.1f dBFS  |  %s", pitch.c_str(),
-                frequency.c_str(), column[nearestBand],
-                ageSeconds < 0.0005 ? "NOW" : formatTimeTick(ageSeconds).c_str());
+  const std::string pitch = isChroma() ? noteName(static_cast<int>(reading.band), false)
+                                       : noteNameFromFrequency(centers[reading.band]);
+  char level[32] = "no data";
+  if (!decibels.empty()) {
+    std::snprintf(level, sizeof(level), "%.1f dBFS", reading.decibels);
+  }
+  const std::string time = age == 0 ? "NOW"
+                                    : "-" + sinesoda::ui::formatSeconds(static_cast<double>(age) *
+                                                                        analysisSecondsPerColumn());
+  char readout[160]{};
+  std::snprintf(readout, sizeof(readout), "%s  ·  %s  |  %s  |  %s", pitch.c_str(),
+                formatFrequency(centers[reading.band]).c_str(), level, time.c_str());
   constexpr float labelWidth = 288.0F;
   const float left = std::clamp(mouseX_ + 12.0F, plot.L + 4.0F, plot.R - labelWidth - 4.0F);
   const float top = std::max(plot.T + 5.0F, mouseY_ - 30.0F);
