@@ -44,12 +44,12 @@ Twenty-four ascending short notes alternate duration and velocity. Octave
 punctuations every six steps expose onset localization, ridge concentration,
 and cross-term behavior.
 
-## Page colours
+## Page design
 
-The page is built on the plug-in's Viridis palette. The first and last bands use
-the exact colour of the -96 dBFS floor, `#440154`, so the spectrogram in the
-viewer has no visible edge against the page. Text is set in Archivo, served from
-`fonts/` under the SIL Open Font License (`fonts/OFL.txt`).
+The page matches David Millard's personal site. Its fonts, colour tokens, and
+shared components are copied from `docs/assets/css/site.css` in
+`djm3622/djm3622.github.io`; `styles.css` says which. The spectrograms and clips
+keep the plug-in's own colours in both themes.
 
 ## Render and animation conditions
 

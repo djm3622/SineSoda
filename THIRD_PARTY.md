@@ -39,10 +39,11 @@ VSTGUI.
 The font is embedded in the VST3 bundle so text rendering does not depend on
 fonts installed on the host system.
 
-## Archivo
+## Newsreader, Geist, and Geist Mono
 
-- Source: <https://github.com/Omnibus-Type/Archivo>
-- License: SIL Open Font License 1.1; full text in `site/fonts/OFL.txt`
-- Copyright: 2020 The Archivo Project Authors
+- Sources: <https://github.com/productiontype/Newsreader> and
+  <https://github.com/vercel/geist-font>
+- License: SIL Open Font License 1.1; full text and copyright notices in
+  `site/fonts/OFL.txt`
 
-The font is used only by the product page and is not part of the plug-in.
+These fonts are used only by the product page and are not part of the plug-in.

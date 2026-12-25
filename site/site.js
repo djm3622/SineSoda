@@ -58,6 +58,12 @@
     }
   }
   labelToggle();
+
+  // The hairline under the header appears once the page has scrolled.
+  var header = document.querySelector('.site-header');
+  var markScroll = function () { header.classList.toggle('is-scrolled', window.scrollY > 4); };
+  window.addEventListener('scroll', markScroll, { passive: true });
+  markScroll();
 }());
 
 // Transform viewer: any transform on any of the three phrases.
@@ -66,7 +72,7 @@
   var plot = document.querySelector('.plot');
   var title = document.getElementById('transform-name');
   var abouts = form.querySelectorAll('[data-about]');
-  var axes = plot.querySelectorAll('[data-axis]');
+  var axes = document.querySelectorAll('[data-axis]');
   var request = 0;
 
   function source(sound, transform) {
