@@ -12,15 +12,35 @@ if(SINESODA_UNIVERSAL_MACOS)
       "Architectures built for macOS" FORCE)
 endif()
 
+# Must be set before project(). Info.plist takes LSMinimumSystemVersion from it.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest supported macOS")
+
+# config.h holds the version. Everything else is generated from it.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS config.h)
+file(READ config.h _sinesoda_config)
+if(NOT _sinesoda_config MATCHES "PLUG_VERSION_STR \"([0-9]+)\\.([0-9]+)\\.([0-9]+)\"")
+  message(FATAL_ERROR "PLUG_VERSION_STR in config.h must look like \"1.2.3\"")
+endif()
+set(_sinesoda_version "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+math(EXPR _sinesoda_version_number
+     "(${CMAKE_MATCH_1} << 16) | (${CMAKE_MATCH_2} << 8) | ${CMAKE_MATCH_3}")
+string(REGEX MATCH "PLUG_VERSION_HEX (0x[0-9A-Fa-f]+)" _ "${_sinesoda_config}")
+math(EXPR _sinesoda_version_hex "${CMAKE_MATCH_1}")
+if(NOT _sinesoda_version_hex EQUAL _sinesoda_version_number)
+  message(FATAL_ERROR "PLUG_VERSION_HEX and PLUG_VERSION_STR in config.h disagree")
+endif()
+
 project(
   SineSoda
-  VERSION 1.0.0
+  VERSION ${_sinesoda_version}
   DESCRIPTION "A research-grade real-time time-frequency analyzer"
   LANGUAGES C CXX)
 
 option(SINESODA_BUILD_PLUGIN "Build the VST3 plug-in" ON)
 option(SINESODA_BUILD_TESTS "Build the DSP and streaming tests" ON)
 option(SINESODA_BUILD_BENCHMARKS "Build manual DSP performance benchmarks" ON)
+option(SINESODA_BUILD_PLUGIN_HARNESS
+       "Build the plug-in wrapper tests (Linux only, downloads the plug-in SDKs)" OFF)
 option(SINESODA_ENABLE_SANITIZERS "Enable address and undefined-behavior sanitizers" OFF)
 option(SINESODA_DEPLOY_PLUGIN "Copy the built plug-in to the per-user VST3 directory" OFF)
 option(SINESODA_ADHOC_SIGN_MACOS "Ad-hoc sign local macOS plug-in builds" ON)
@@ -133,6 +153,10 @@ set(
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestStreaming.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestSupport.h
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestTransforms.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin/IGraphicsLinux.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin/IPlugTimerLinux.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin/LinuxPrelude.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin/TestPlugin.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark_transforms.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/exhaustive_qa.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/site_visuals.cpp)
@@ -163,11 +187,11 @@ else()
     VERBATIM)
 endif()
 
-if(SINESODA_BUILD_PLUGIN)
-  include(FetchContent)
-
+if(SINESODA_BUILD_PLUGIN OR SINESODA_BUILD_PLUGIN_HARNESS)
+  # Before the include, which otherwise sets its own default inside the build tree.
   set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/_deps" CACHE PATH
       "Shared source cache for pinned third-party dependencies")
+  include(FetchContent)
 
   if(NOT DEFINED IPLUG2_DIR)
     FetchContent_Declare(
@@ -202,7 +226,16 @@ if(SINESODA_BUILD_PLUGIN)
   if(NOT EXISTS "${_sinesoda_vst3_sdk_dir}/base/source/baseiids.cpp")
     message(FATAL_ERROR "Pinned VST3 SDK population failed at ${_sinesoda_vst3_sdk_dir}")
   endif()
+endif()
 
+if(SINESODA_BUILD_PLUGIN_HARNESS)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT SINESODA_BUILD_TESTS)
+    message(FATAL_ERROR "SINESODA_BUILD_PLUGIN_HARNESS needs Linux and SINESODA_BUILD_TESTS")
+  endif()
+  add_subdirectory(tests/plugin)
+endif()
+
+if(SINESODA_BUILD_PLUGIN)
   set(IPLUG2_CXX_STANDARD 20 CACHE STRING "C++ standard used by iPlug2")
   set(IPLUG2_UNIVERSAL ${SINESODA_UNIVERSAL_MACOS} CACHE BOOL
       "Build iPlug2 targets for arm64 and x86_64" FORCE)
@@ -223,6 +256,21 @@ if(SINESODA_BUILD_PLUGIN)
       resources/fonts/Roboto-Regular.ttf
     FORMATS VST3
     LINK SineSoda::DSP)
+
+  # Used by resources/SineSoda-VST3-Info.plist.
+  set_target_properties(
+    SineSoda-vst3 PROPERTIES
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+
+  if(WIN32)
+    # iPlug2 only adds a resource script to standalone apps, so the plug-in needs its own.
+    set(_sinesoda_font "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Roboto-Regular.ttf")
+    set(_sinesoda_rc "${CMAKE_CURRENT_BINARY_DIR}/SineSoda.rc")
+    configure_file(resources/SineSoda.rc.in "${_sinesoda_rc}" @ONLY)
+    set_source_files_properties("${_sinesoda_rc}" PROPERTIES OBJECT_DEPENDS "${_sinesoda_font}")
+    target_sources(SineSoda-vst3 PRIVATE "${_sinesoda_rc}")
+  endif()
 
   if(APPLE AND SINESODA_ADHOC_SIGN_MACOS)
     find_program(SINESODA_CODESIGN_EXECUTABLE codesign REQUIRED)
