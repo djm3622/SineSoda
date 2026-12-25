@@ -147,6 +147,7 @@ set(
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestFft.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestAxisLayout.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestHistory.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/FakeTransform.h
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestMain.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestRuntime.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestScales.cpp

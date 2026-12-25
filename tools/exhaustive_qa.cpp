@@ -439,9 +439,8 @@ void writeJson(const std::filesystem::path& path, const std::vector<MatrixResult
   for (std::size_t index = 0; index < results.size(); ++index) {
     const auto& result = results[index];
     output << "    {\"transform\": \"" << escapeJson(sinesoda::dsp::transformName(result.transform))
-           << "\", "
-           << "\"sample_rate_hz\": " << std::fixed << std::setprecision(0) << result.sampleRate
-           << ", \"analysis_window_samples\": " << result.analysisWindow
+           << "\", " << "\"sample_rate_hz\": " << std::fixed << std::setprecision(0)
+           << result.sampleRate << ", \"analysis_window_samples\": " << result.analysisWindow
            << ", \"hop_samples\": " << result.hopSize << ", \"bands\": " << result.bandCount
            << ", \"peak_frequency_hz\": " << std::setprecision(4) << result.peakFrequency
            << ", \"peak_magnitude\": " << result.peakMagnitude
