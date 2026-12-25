@@ -1,4 +1,4 @@
-.PHONY: bootstrap configure build benchmark qa-macos site-visuals test format format-check check sanitize clean
+.PHONY: bootstrap configure build benchmark qa-macos site-visuals test test-plugin format format-check check sanitize clean
 
 SITE_VISUALS_PYTHON ?= python3
 
@@ -15,6 +15,12 @@ test:
 	cmake --preset core-debug
 	cmake --build --preset core-debug
 	ctest --preset core-debug
+
+# Linux only: the plug-in inside iPlug2's VST3 wrapper, without a display.
+test-plugin:
+	cmake --preset plugin-harness
+	cmake --build --preset plugin-harness
+	ctest --preset plugin-harness
 
 benchmark:
 	cmake --preset core-release
@@ -33,9 +39,11 @@ site-visuals:
 	$(SITE_VISUALS_PYTHON) tools/package_site_visuals.py --input artifacts/qa/site-visual-export --output site/assets --ui-template artifacts/qa/site-captures/sinesoda-stft-8192-metronome.png
 
 format:
+	cmake --preset core-debug
 	cmake --build --preset core-debug --target format
 
 format-check:
+	cmake --preset core-debug
 	cmake --build --preset core-debug --target format-check
 
 sanitize:
