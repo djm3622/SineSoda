@@ -7,23 +7,23 @@ keyboard, level meter, borders, and rounded outer frame. It updates only native
 value text needed by the two tours and replaces only the exact spectrogram
 viewport.
 
-Frequency-domain snapshots use 8,192-point analysis on a 20 Hz–20 kHz
+Frequency-domain views use 8,192-point analysis on a 20 Hz–20 kHz
 logarithmic display. Chroma keeps its intrinsic twelve pitch-class rows. The
 linear display appears only in the scale feature tour.
 
-No source name or editorial comparison label is baked into a GIF or snapshot.
+No source name or editorial comparison label is baked into a video or image.
 The page provides descriptive text as accessible HTML.
 
 ## Product-page spaces
 
 | Site space | Source and view | Delivered assets |
 |---|---|---|
-| Transform atlas | All 15 transforms at the native plugin viewport aspect ratio | `assets/transform-*.webp` |
-| Harmonic-resolution story | Sustained extended chords and playhead synchronized to a scrolling CQT in the real plugin surface | `assets/harmonic-resolution.gif` |
-| Transient-localization story | Short ascending notes and playhead synchronized to frequency-reassigned STFT | `assets/transient-localization.gif` |
-| Pitch-class story | Arpeggiated harmonic functions and playhead synchronized to Chroma | `assets/pitch-class-motion.gif` |
+| Transform viewer | All 15 transforms on each of the three phrases, so any two views can be compared on the same sound | `assets/compare/<phrase>-<transform>.webp` |
+| Harmonic-resolution story | Sustained extended chords and playhead synchronized to a scrolling CQT in the real plugin surface | `assets/harmonic-resolution.mp4` |
+| Transient-localization story | Short ascending notes and playhead synchronized to frequency-reassigned STFT | `assets/transient-localization.mp4` |
+| Pitch-class story | Arpeggiated harmonic functions and playhead synchronized to Chroma | `assets/pitch-class-motion.mp4` |
 | Transform tutorial | Sleek repo-rendered piano roll above the real plugin surface while all 15 transform values change | `assets/tutorial-transform-tour.mp4` |
-| Scale tutorial | Native and Linear demonstrate vertical domain navigation; Log remains fixed at its full range | `assets/tutorial-scale-tour.gif` |
+| Scale tutorial | Native and Linear demonstrate vertical domain navigation; Log remains fixed at its full range | `assets/tutorial-scale-tour.mp4` |
 
 ## Source design
 
@@ -44,17 +44,26 @@ Twenty-four ascending short notes alternate duration and velocity. Octave
 punctuations every six steps expose onset localization, ridge concentration,
 and cross-term behavior.
 
+## Page colours
+
+The page is built on the plug-in's Viridis palette. The first and last bands use
+the exact colour of the -96 dBFS floor, `#440154`, so the spectrogram in the
+viewer has no visible edge against the page. Text is set in Archivo, served from
+`fonts/` under the SIL Open Font License (`fonts/OFL.txt`).
+
 ## Render and animation conditions
 
 - Sample rate: 48 kHz
 - Analysis size: 8,192 points
-- Hop size: 1,024 samples
+- Hop size: 1,024 samples for the clips, 512 samples (Speed 1/16 FFT) for the
+  transform viewer
+- Transform viewer: 480 frames (5.12 seconds) at 1,440 × 600
 - Snapshot frequency mapping: logarithmic, 20 Hz–20 kHz
 - Frequency-oriented density: 384 bands, 48 bins per octave
 - Native plugin editor: 1,100 × 700 logical pixels, captured at 2× scale
 - Native spectrogram viewport: 946 × 420 logical pixels
-- Feature GIF frame rate: 20 fps (`50 ms` per frame)
-- Tutorial GIF frame rate: 30 fps (`33.3 ms` per frame)
+- Feature clip frame rate: 20 fps (`50 ms` per frame)
+- Tutorial clip frame rate: 30 fps (`33.3 ms` per frame)
 - Feature loops: 96 frames (4.8 seconds)
 - Transform tutorial: 2,250 frames (75 seconds)
 - Scale tutorial: 360 frames (12 seconds)
@@ -102,5 +111,6 @@ with `SITE_VISUALS_PYTHON=/path/to/python`.
 
 `SineSodaSiteVisuals` writes raw transform frames to
 `artifacts/qa/site-visual-export/`. `tools/package_site_visuals.py` clips them
-into the captured SineSoda surface, packages the WebP snapshots, and assembles
-the smooth feature and tutorial GIFs.
+into the captured SineSoda surface, packages the viewer images as WebP, and encodes
+the feature and tutorial clips as MP4 with a WebP poster each. `ffmpeg` must be
+on the path.

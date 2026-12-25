@@ -15,7 +15,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 ROBOTO_PATH = Path("resources/fonts/Roboto-Regular.ttf")
-FEATURE_FRAME_DURATION_MS = 50
+FEATURE_FPS = 20
+COMPARISON_PHRASES = ("chords", "arpeggios", "short-notes")
 TUTORIAL_FPS = 30
 FEATURE_OUTPUT_WIDTH = 1000
 FEATURE_PIANO_HEIGHT = 300
@@ -40,6 +41,7 @@ SCALE_RETURN_END = round(TUTORIAL_FPS * 3.2)
 SCALE_DOMAIN_MOVE_END = round(TUTORIAL_FPS * 2.1)
 SCALE_DOMAIN_FIRST_DRAG_END = round(TUTORIAL_FPS * 2.73)
 SCALE_DOMAIN_SECOND_DRAG_END = round(TUTORIAL_FPS * 3.5)
+SCALE_POSTER_FRAME = 240  # The Log view, which shows the whole phrase.
 ANALYSIS_FRAME_COUNT = 96
 ANALYSIS_HOP_SIZE = 1024
 ANALYSIS_SAMPLE_RATE = 48000.0
@@ -244,17 +246,19 @@ def font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(ROBOTO_PATH, size=size)
 
 
-def package_snapshots(input_root: Path, output_root: Path) -> None:
-    for spec in TRANSFORMS:
-        source = input_root / "snapshots" / f"{spec.slug}.ppm"
-        if not source.exists():
-            raise FileNotFoundError(source)
-        load_rgb(source).save(
-            output_root / f"transform-{spec.slug}.webp",
-            format="WEBP",
-            quality=92,
-            method=6,
-        )
+def package_comparison(input_root: Path, output_root: Path) -> None:
+    """Package every transform on every phrase for the page's transform viewer."""
+    destination = output_root / "compare"
+    destination.mkdir(parents=True, exist_ok=True)
+    for phrase in COMPARISON_PHRASES:
+        for spec in TRANSFORMS:
+            name = f"{phrase}-{spec.slug}"
+            load_rgb(input_root / "comparison" / f"{name}.ppm").save(
+                destination / f"{name}.webp",
+                format="WEBP",
+                quality=86,
+                method=6,
+            )
 
 
 def is_black_key(midi_note: int) -> bool:
@@ -530,38 +534,29 @@ def native_plugin_frame(
     return image.resize((output_width, output_height), Image.Resampling.LANCZOS)
 
 
-def quantize_frames(frames: Sequence[Image.Image]) -> list[Image.Image]:
-    if not frames:
-        raise ValueError("at least one GIF frame is required")
-    palette = frames[0].quantize(colors=192, method=Image.Quantize.FASTOCTREE)
-    return [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+def write_poster(frame: Image.Image, destination: Path) -> None:
+    frame.save(destination, format="WEBP", quality=86, method=6)
 
 
-def write_gif(frames: Sequence[Image.Image], destination: Path) -> None:
-    prepared = quantize_frames(frames)
-    prepared[0].save(
-        destination,
-        save_all=True,
-        append_images=prepared[1:],
-        duration=FEATURE_FRAME_DURATION_MS,
-        loop=0,
-        disposal=2,
-        optimize=False,
-    )
-
-
-def write_streamed_animation(frames: Iterable[Image.Image], destination: Path) -> None:
-    """Encode long tours without retaining every full-resolution frame in RAM."""
+def write_video(
+    frames: Iterable[Image.Image],
+    destination: Path,
+    fps: int,
+    poster_frame: int = 1,
+) -> None:
+    """Encode an MP4 and its poster without retaining every frame in RAM."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
-        raise RuntimeError("ffmpeg is required to package the long tutorial GIFs")
-    with tempfile.TemporaryDirectory(prefix="sinesoda-site-gif-") as temporary:
+        raise RuntimeError("ffmpeg is required to package the site videos")
+    with tempfile.TemporaryDirectory(prefix="sinesoda-site-video-") as temporary:
         root = Path(temporary)
         frame_count = 0
         for frame_count, frame in enumerate(frames, start=1):
             frame.save(root / f"frame-{frame_count - 1:04d}.png", compress_level=2)
+            if frame_count == poster_frame:
+                write_poster(frame, destination.with_suffix(".webp"))
         if frame_count == 0:
-            raise ValueError("at least one GIF frame is required")
+            raise ValueError("at least one video frame is required")
         common = (
             ffmpeg,
             "-hide_banner",
@@ -569,35 +564,27 @@ def write_streamed_animation(frames: Iterable[Image.Image], destination: Path) -
             "error",
             "-y",
             "-framerate",
-            str(TUTORIAL_FPS),
+            str(fps),
             "-i",
             str(root / "frame-%04d.png"),
         )
-        if destination.suffix == ".gif":
-            encoding = (
-                "-vf",
-                "split[s0][s1];[s0]palettegen=max_colors=192:stats_mode=diff[p];"
-                "[s1][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
-                "-loop",
-                "0",
-            )
-        elif destination.suffix == ".mp4":
-            encoding = (
-                "-c:v",
-                "libx264",
-                "-crf",
-                "24",
-                "-pix_fmt",
-                "yuv420p",
-                "-movflags",
-                "+faststart",
-            )
-        else:
-            raise ValueError(f"unsupported animation format: {destination.suffix}")
-        command = (*common, *encoding, str(destination.resolve()))
+        command = (
+            *common,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "slow",
+            "-crf",
+            "21",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(destination.resolve()),
+        )
         completed = subprocess.run(command, capture_output=True, check=False, text=True)
         if completed.returncode != 0:
-            raise RuntimeError(f"ffmpeg GIF packaging failed: {completed.stderr.strip()}")
+            raise RuntimeError(f"ffmpeg video packaging failed: {completed.stderr.strip()}")
 
 
 def load_animation_frames(frame_root: Path) -> list[Image.Image]:
@@ -646,9 +633,9 @@ def package_feature_animations(
     template: Image.Image,
 ) -> None:
     exports = {
-        "cqt": "harmonic-resolution.gif",
-        "reassigned-stft": "transient-localization.gif",
-        "chroma": "pitch-class-motion.gif",
+        "cqt": "harmonic-resolution.mp4",
+        "reassigned-stft": "transient-localization.mp4",
+        "chroma": "pitch-class-motion.mp4",
     }
     for slug, filename in exports.items():
         spec = TRANSFORM_BY_SLUG[slug]
@@ -673,7 +660,7 @@ def package_feature_animations(
                 output_width=FEATURE_OUTPUT_WIDTH,
             )
             frames.append(compose_stacked_frame(piano, plugin, width=FEATURE_OUTPUT_WIDTH))
-        write_gif(frames, output_root / filename)
+        write_video(frames, output_root / filename, FEATURE_FPS)
 
 
 def ease_in_out(value: float) -> float:
@@ -843,9 +830,10 @@ def package_transform_tutorial(
         )
         for spec in TRANSFORMS
     }
-    write_streamed_animation(
+    write_video(
         transform_tutorial_frames(plots, template),
         output_root / "tutorial-transform-tour.mp4",
+        TUTORIAL_FPS,
     )
 
 
@@ -1023,9 +1011,11 @@ def package_scale_tutorial(
         "Log": load_rgb(input_root / "scales" / "log.ppm"),
         "Linear": load_rgb(input_root / "scales" / "linear.ppm"),
     }
-    write_streamed_animation(
+    write_video(
         scale_tutorial_frames(plots, template),
-        output_root / "tutorial-scale-tour.gif",
+        output_root / "tutorial-scale-tour.mp4",
+        TUTORIAL_FPS,
+        poster_frame=SCALE_POSTER_FRAME,
     )
 
 
@@ -1036,7 +1026,7 @@ def main() -> None:
     if template.size != (2228, 1470):
         raise ValueError(f"unexpected UI template dimensions: {template.size}")
 
-    package_snapshots(args.input, args.output)
+    package_comparison(args.input, args.output)
     package_feature_animations(args.input, args.output, template)
     package_transform_tutorial(args.input, args.output, template)
     package_scale_tutorial(args.input, args.output, template)

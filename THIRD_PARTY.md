@@ -38,3 +38,11 @@ VSTGUI.
 
 The font is embedded in the VST3 bundle so text rendering does not depend on
 fonts installed on the host system.
+
+## Archivo
+
+- Source: <https://github.com/Omnibus-Type/Archivo>
+- License: SIL Open Font License 1.1; full text in `site/fonts/OFL.txt`
+- Copyright: 2020 The Archivo Project Authors
+
+The font is used only by the product page and is not part of the plug-in.

@@ -37,6 +37,12 @@ constexpr std::size_t kAnimationFrames = 96;
 // when frames are composited into the captured FL Studio-hosted interface.
 constexpr int kCanvasWidth = 946;
 constexpr int kCanvasHeight = 420;
+// The product page compares every transform on every phrase. These renders use a
+// longer phrase and the plugin's fastest update setting (Speed 1/16 FFT).
+constexpr std::size_t kComparisonHopSize = kFftSize / 16;
+constexpr std::size_t kComparisonFrames = 480;
+constexpr int kComparisonWidth = 1440;
+constexpr int kComparisonHeight = 600;
 constexpr double kMinFrequency = 20.0;
 constexpr double kMaxFrequency = 20000.0;
 
@@ -359,28 +365,30 @@ double displayFrequency(double normalized, FrequencyScale scale) {
 
 Image renderSpectrogram(const std::vector<SpectralFrame>& transformFrames, TransformKind transform,
                         std::size_t transformEnd,
-                        FrequencyScale scale = FrequencyScale::Logarithmic) {
-  Image image(kCanvasWidth, kCanvasHeight, {5, 8, 15});
+                        FrequencyScale scale = FrequencyScale::Logarithmic,
+                        int canvasWidth = kCanvasWidth, int canvasHeight = kCanvasHeight,
+                        std::size_t historyFrames = kHistoryFrames) {
+  Image image(canvasWidth, canvasHeight, {5, 8, 15});
 
-  const std::size_t history = std::min(kHistoryFrames, transformEnd + 1);
+  const std::size_t history = std::min(historyFrames, transformEnd + 1);
   const std::size_t firstFrame = transformEnd + 1 - history;
-  for (int x = 0; x < kCanvasWidth; ++x) {
+  for (int x = 0; x < canvasWidth; ++x) {
     const std::size_t column =
         std::min(history - 1, static_cast<std::size_t>(static_cast<double>(x) /
-                                                       static_cast<double>(kCanvasWidth) *
+                                                       static_cast<double>(canvasWidth) *
                                                        static_cast<double>(history)));
     const auto& frame = transformFrames[firstFrame + column];
-    for (int y = 0; y < kCanvasHeight; ++y) {
+    for (int y = 0; y < canvasHeight; ++y) {
       float magnitude = 0.0F;
       if (transform == TransformKind::Chroma) {
         const std::size_t band = std::min<std::size_t>(
             frame.magnitudes.size() - 1,
-            static_cast<std::size_t>((kCanvasHeight - 1 - y) *
-                                     static_cast<int>(frame.magnitudes.size()) / kCanvasHeight));
+            static_cast<std::size_t>((canvasHeight - 1 - y) *
+                                     static_cast<int>(frame.magnitudes.size()) / canvasHeight));
         magnitude = frame.magnitudes[band];
       } else {
         const double normalized =
-            1.0 - (static_cast<double>(y) + 0.5) / static_cast<double>(kCanvasHeight);
+            1.0 - (static_cast<double>(y) + 0.5) / static_cast<double>(canvasHeight);
         magnitude = interpolateMagnitude(frame, displayFrequency(normalized, scale));
       }
       const float decibels = sinesoda::dsp::amplitudeToDb(magnitude, -96.0F);
@@ -401,6 +409,19 @@ Image renderLoopSnapshot(const AnalysisSettings& settings, TransformKind transfo
       synthesizeLoopingSignal(signalSize, signalKind, signalSize - loopSize, loopSize);
   const auto transformFrames = analyze(settings, signal);
   return renderSpectrogram(transformFrames, transform, transformFrames.size() - 1);
+}
+
+Image renderComparison(TransformKind transform, SignalKind signalKind) {
+  AnalysisSettings settings = makeSettings(transform);
+  settings.hopSize = kComparisonHopSize;
+  const std::size_t requiredSamples = sinesoda::dsp::makeTransform(settings)->requiredSamples();
+  const std::size_t loopSize = kComparisonFrames * kComparisonHopSize;
+  const std::size_t signalSize = requiredSamples + 2 * loopSize;
+  const auto signal =
+      synthesizeLoopingSignal(signalSize, signalKind, signalSize - loopSize, loopSize);
+  const auto frames = analyze(settings, signal);
+  return renderSpectrogram(frames, transform, frames.size() - 1, FrequencyScale::Logarithmic,
+                           kComparisonWidth, kComparisonHeight, kComparisonFrames);
 }
 
 void writePpm(const std::filesystem::path& path, const Image& image) {
@@ -438,7 +459,9 @@ int main(int argc, char** argv) {
     const auto animationRoot = outputRoot / "animations";
     const auto parameterSweepRoot = outputRoot / "parameter-sweeps";
     const auto scaleRoot = outputRoot / "scales";
+    const auto comparisonRoot = outputRoot / "comparison";
     std::filesystem::create_directories(snapshotRoot);
+    std::filesystem::create_directories(comparisonRoot);
     std::filesystem::create_directories(animationRoot);
     std::filesystem::create_directories(parameterSweepRoot);
     std::filesystem::create_directories(scaleRoot);
@@ -461,6 +484,16 @@ int main(int argc, char** argv) {
       const auto slug = std::string(kSlugs[index]);
       writePpm(snapshotRoot / (slug + ".ppm"),
                renderSpectrogram(transformFrames, transform, transformFrames.size() - 1));
+
+      constexpr std::array<std::pair<SignalKind, std::string_view>, 3> kPhrases{{
+          {SignalKind::HarmonicResolution, "chords"},
+          {SignalKind::PitchStructure, "arpeggios"},
+          {SignalKind::TransientMotion, "short-notes"},
+      }};
+      for (const auto& [phrase, phraseSlug] : kPhrases) {
+        writePpm(comparisonRoot / (std::string(phraseSlug) + "-" + slug + ".ppm"),
+                 renderComparison(transform, phrase));
+      }
 
       const auto [lowSettings, highSettings] = makeParameterSweepSettings(transform);
       writePpm(parameterSweepRoot / (slug + "-low.ppm"),

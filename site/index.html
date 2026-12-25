@@ -6,23 +6,23 @@
     <meta name="description" content="SineSoda is a free, open-source VST3 plug-in for exploring and comparing 15 time-frequency transforms on live audio.">
     <meta name="application-name" content="SineSoda">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#080b12">
+    <meta name="theme-color" content="#440154">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SineSoda">
     <meta property="og:title" content="SineSoda — An open time-frequency analysis plug-in">
     <meta property="og:description" content="Explore and compare 15 time-frequency transforms on live audio with a free, open-source VST3 plug-in.">
-    <meta property="og:url" content="https://djm3622.github.io/SineSoda/">
-    <meta property="og:image" content="https://djm3622.github.io/SineSoda/social-card.png">
+    <meta property="og:url" content="https://notdavidmill.dev/SineSoda/">
+    <meta property="og:image" content="https://notdavidmill.dev/SineSoda/social-card.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="SineSoda waveform logo on a dark teal and violet spectral background">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="SineSoda — An open time-frequency analysis plug-in">
     <meta name="twitter:description" content="Explore and compare 15 time-frequency transforms on live audio with a free, open-source VST3 plug-in.">
-    <meta name="twitter:image" content="https://djm3622.github.io/SineSoda/social-card.png">
+    <meta name="twitter:image" content="https://notdavidmill.dev/SineSoda/social-card.png">
     <meta name="twitter:image:alt" content="SineSoda waveform logo on a dark teal and violet spectral background">
     <title>SineSoda</title>
-    <link rel="canonical" href="https://djm3622.github.io/SineSoda/">
+    <link rel="canonical" href="https://notdavidmill.dev/SineSoda/">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon-32x32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
@@ -41,7 +41,8 @@
         }
       }());
     </script>
-    <link rel="stylesheet" href="styles.css?v=0d9959c">
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css?v=2">
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -51,7 +52,7 @@
         "operatingSystem": "macOS, Windows",
         "softwareVersion": "1.0.0",
         "description": "A free, open-source VST3 plug-in for exploring and comparing 15 time-frequency transforms on live audio.",
-        "url": "https://djm3622.github.io/SineSoda/",
+        "url": "https://notdavidmill.dev/SineSoda/",
         "downloadUrl": "https://github.com/djm3622/SineSoda/releases/latest",
         "codeRepository": "https://github.com/djm3622/SineSoda",
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -60,253 +61,197 @@
     </script>
   </head>
   <body>
-    <header class="site-header">
-      <a class="wordmark" href="#top">SineSoda</a>
-      <nav aria-label="Project navigation">
-        <a href="#examples">Examples</a>
-        <a href="#tutorials">Tutorials</a>
-        <a href="#capabilities">Capabilities</a>
-        <a href="#install">Install</a>
-        <a href="https://github.com/djm3622/SineSoda">GitHub</a>
-        <button class="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">☀</button>
-      </nav>
-    </header>
+    <div class="on-floor">
+      <header class="site-header">
+        <a class="wordmark" href="#top">SineSoda</a>
+        <nav aria-label="Project navigation">
+          <a href="#transforms">Transforms</a>
+          <a href="#examples">Examples</a>
+          <a href="#capabilities">Controls</a>
+          <a class="keep" href="#install">Install</a>
+          <a class="keep" href="https://github.com/djm3622/SineSoda">GitHub</a>
+          <button class="theme-toggle" type="button" aria-label="Switch to light mode">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg>
+          </button>
+        </nav>
+      </header>
+    </div>
 
     <main id="top">
-      <section class="hero">
-        <p class="eyebrow">Open-source time-frequency analysis</p>
-        <h1>A spectrogram plug-in with 15 transforms.</h1>
-        <p class="lede">SineSoda is a free VST3 plug-in that draws a live spectrogram of whatever you put through it. It has 15 analysis methods, from the standard STFT to CQT, wavelets, and reassignment, and you can switch between them while the track plays. The audio itself passes through untouched.</p>
+      <section class="on-floor" aria-label="Introduction">
+        <div class="hero">
+          <h1>A spectrogram plug-in with 15 transforms.</h1>
+          <div>
+            <p class="lede">SineSoda is a free VST3 plug-in that draws a live spectrogram of whatever you put through it. You can switch between 15 analysis methods while the track plays, and the audio passes through untouched.</p>
+            <div class="downloads">
+              <a class="button primary" href="https://github.com/djm3622/SineSoda/releases/latest/download/SineSoda-macOS-universal.zip">Download for macOS</a>
+              <a class="button" href="https://github.com/djm3622/SineSoda/releases/latest/download/SineSoda-Windows-x64.zip">Download for Windows</a>
+            </div>
+            <p class="detail">Apple Silicon, Intel, and 64-bit Windows. Apache-2.0.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="transforms" class="viewer on-floor" aria-labelledby="transform-name">
+        <div class="plot">
+          <img src="assets/compare/arpeggios-cqt.webp" width="1440" height="600" alt="CQT spectrogram of the arpeggios" fetchpriority="high">
+          <div class="scale frequency" data-axis="hertz" aria-hidden="true"><span style="bottom:13.3%">50 Hz</span><span style="bottom:33.3%">200</span><span style="bottom:56.6%">1 kHz</span><span style="bottom:79.9%">5 kHz</span></div>
+          <div class="scale frequency" data-axis="notes" aria-hidden="true" hidden><span style="bottom:4.2%">C</span><span style="bottom:12.5%">C♯</span><span style="bottom:20.8%">D</span><span style="bottom:29.2%">D♯</span><span style="bottom:37.5%">E</span><span style="bottom:45.8%">F</span><span style="bottom:54.2%">F♯</span><span style="bottom:62.5%">G</span><span style="bottom:70.8%">G♯</span><span style="bottom:79.2%">A</span><span style="bottom:87.5%">A♯</span><span style="bottom:95.8%">B</span></div>
+        </div>
+        <div class="scale time" aria-hidden="true"><span style="left:19.5%">1 s</span><span style="left:39.1%">2 s</span><span style="left:58.6%">3 s</span><span style="left:78.1%">4 s</span></div>
+
+        <form class="controls" autocomplete="off">
+          <div class="readout">
+            <div>
+              <h2 id="transform-name">CQT</h2>
+              <div class="about" aria-live="polite">
+              <p data-about="stft" hidden>The standard spectrogram, with evenly spaced FFT bins.</p>
+              <p data-about="log-filterbank" hidden>FFT energy grouped into bands, with the same number of bands per octave.</p>
+              <p data-about="mel" hidden>Bands on the mel scale. Good for judging overall tonal balance.</p>
+              <p data-about="bark" hidden>Bands that follow the ear's critical bands, which helps when checking for masking.</p>
+              <p data-about="erb" hidden>Bands sized like the ear's auditory filters, with more room for the low end.</p>
+              <p data-about="cqt">A fixed number of bins per octave, so every note gets the same height. Good for chords and tuning.</p>
+              <p data-about="vqt" hidden>Like CQT, but with shorter low-frequency windows so bass notes show up sooner.</p>
+              <p data-about="morlet-cwt" hidden>A wavelet view: short windows up high, long windows down low. Onsets stand out.</p>
+              <p data-about="morse-cwt" hidden>A wavelet whose shape follows the Q scale control, so you can trade time detail for frequency detail.</p>
+              <p data-about="stockwell" hidden>The window gets shorter as frequency rises, and phase is kept relative to a fixed time origin.</p>
+              <p data-about="reassigned-stft" hidden>Moves STFT energy to its measured frequency, so lines are thinner and short notes separate.</p>
+              <p data-about="synchrosqueezed-cwt" hidden>Wavelet energy pulled onto each partial's instantaneous frequency, giving thin tracks.</p>
+              <p data-about="chroma" hidden>Twelve rows, one per note name, with all octaves folded together.</p>
+              <p data-about="haar-wavelet-packet" hidden>Splits the signal into short blocks. Picks up sudden changes and hard edges.</p>
+              <p data-about="smoothed-pseudo-wigner-ville" hidden>Very sharp lines, with smoothing to keep cross-terms down.</p>
+              </div>
+            </div>
+            <fieldset class="choices">
+              <legend>Sound</legend>
+              <label><input type="radio" name="sound" value="chords"><span>Held chords</span></label>
+              <label><input type="radio" name="sound" value="arpeggios" checked><span>Arpeggios</span></label>
+              <label><input type="radio" name="sound" value="short-notes"><span>Short notes</span></label>
+            </fieldset>
+          </div>
+          <fieldset class="choices transforms">
+            <legend>Transform</legend>
+            <label><input type="radio" name="transform" value="stft"><span>STFT</span></label>
+            <label><input type="radio" name="transform" value="log-filterbank"><span>Log filterbank</span></label>
+            <label><input type="radio" name="transform" value="mel"><span>Mel</span></label>
+            <label><input type="radio" name="transform" value="bark"><span>Bark</span></label>
+            <label><input type="radio" name="transform" value="erb"><span>ERB</span></label>
+            <label><input type="radio" name="transform" value="cqt" checked><span>CQT</span></label>
+            <label><input type="radio" name="transform" value="vqt"><span>VQT</span></label>
+            <label><input type="radio" name="transform" value="morlet-cwt"><span>Morlet CWT</span></label>
+            <label><input type="radio" name="transform" value="morse-cwt"><span>Morse CWT</span></label>
+            <label><input type="radio" name="transform" value="stockwell"><span>Stockwell</span></label>
+            <label><input type="radio" name="transform" value="reassigned-stft"><span>Reassigned STFT</span></label>
+            <label><input type="radio" name="transform" value="synchrosqueezed-cwt"><span>Synchrosqueezed CWT</span></label>
+            <label><input type="radio" name="transform" value="chroma"><span>Chroma</span></label>
+            <label><input type="radio" name="transform" value="haar-wavelet-packet"><span>Haar wavelet packet</span></label>
+            <label><input type="radio" name="transform" value="smoothed-pseudo-wigner-ville"><span>Smoothed pseudo Wigner–Ville</span></label>
+          </fieldset>
+          <div class="key">
+            <span>−96 dBFS</span><span class="ramp" aria-hidden="true"></span><span>0 dBFS</span>
+            <p>Every view uses an 8,192-point analysis and a logarithmic frequency axis. Chroma always has twelve rows, one per note name.</p>
+          </div>
+        </form>
+      </section>
+
+      <section id="examples" class="band">
+        <div class="intro">
+          <h2>Three examples</h2>
+          <p>Each one pairs a short piano part with the transform that shows it best.</p>
+        </div>
+        <article class="example">
+          <div>
+            <h3>Resolve notes and harmonics</h3>
+            <p>Four held extended chords with low roots and close upper voices. CQT gives every semitone the same height, so you can read off the octaves and the spacing between partials.</p>
+            <p class="settings">CQT, 8,192 points, log display, 48 bins per octave</p>
+          </div>
+          <div class="clip"><video width="1000" height="960" loop muted playsinline preload="none" poster="assets/harmonic-resolution.webp" aria-label="A synchronized piano-roll playhead and scrolling CQT view for four sustained extended chords"><source src="assets/harmonic-resolution.mp4" type="video/mp4"></video></div>
+        </article>
+        <article class="example">
+          <div>
+            <h3>See where short notes start</h3>
+            <p>A rising line of short notes of different lengths, with octave accents. Reassignment keeps each note's start and end sharp instead of smearing them together.</p>
+            <p class="settings">Reassigned STFT, 8,192 points, log display</p>
+          </div>
+          <div class="clip"><video width="1000" height="960" loop muted playsinline preload="none" poster="assets/transient-localization.webp" aria-label="A synchronized piano-roll playhead and scrolling frequency-reassigned STFT for short ascending transients"><source src="assets/transient-localization.mp4" type="video/mp4"></video></div>
+        </article>
+        <article class="example">
+          <div>
+            <h3>Follow chord changes</h3>
+            <p>Arpeggios through major, minor, predominant, and dominant chords. Chroma folds every octave into twelve rows, so the chord tones line up no matter which octave they are played in.</p>
+            <p class="settings">Chroma, 8,192-point source analysis, 12 pitch classes</p>
+          </div>
+          <div class="clip"><video width="1000" height="960" loop muted playsinline preload="none" poster="assets/pitch-class-motion.webp" aria-label="A synchronized piano-roll playhead and scrolling Chroma view for four ascending harmonic arpeggios"><source src="assets/pitch-class-motion.mp4" type="video/mp4"></video></div>
+        </article>
+      </section>
+
+      <section class="live band" aria-labelledby="live-title">
+        <div class="columns">
+          <h2 id="live-title">Safe on a live track</h2>
+          <p>The output is bit-identical to the input. If the analysis falls behind, the display slows down, never the audio.</p>
+          <p>Analysis runs off the audio thread. The handoff is lock-free, the queues are bounded, and the plug-in recovers on its own once the computer catches up.</p>
+        </div>
+      </section>
+
+      <section id="capabilities" class="band">
+        <div class="adjust">
+          <div>
+            <div class="intro">
+              <h2>What you can adjust</h2>
+              <p>You can change any of these while the audio keeps playing, so every comparison is on the same material.</p>
+            </div>
+            <dl class="settings-list">
+              <div><dt>Transforms</dt><dd>FFT, filterbank, wavelet, reassigned, quadratic, and pitch-class methods.</dd></div>
+              <div><dt>Musical frequency axis</dt><dd>Log frequency, constant-Q spacing, and a piano keyboard along the side for reading notes and partials.</dd></div>
+              <div><dt>Resolution</dt><dd>FFT size up to 8,192 points, up to 512 bands, and up to 48 bins per octave.</dd></div>
+              <div><dt>Analysis settings</dt><dd>Speed, cutoff range, Q scale, and VQT gamma.</dd></div>
+              <div><dt>Display</dt><dd>Native, log, or linear frequency layout, with a dBFS floor and ceiling you set.</dd></div>
+            </dl>
+          </div>
+          <div id="tutorials">
+            <figure>
+              <div class="clip"><video width="900" height="864" loop muted playsinline preload="none" poster="assets/tutorial-transform-tour.webp" aria-label="A piano roll with a synchronized playhead above SineSoda while all fifteen transforms and their relevant parameters change"><source src="assets/tutorial-transform-tour.mp4" type="video/mp4"></video></div>
+              <figcaption><h3>All fifteen transforms</h3>One phrase, shown with each transform in turn, while FFT size, bands, bins per octave, Q scale, and VQT gamma move through their full ranges.</figcaption>
+            </figure>
+            <figure>
+              <div class="clip"><video width="900" height="864" loop muted playsinline preload="none" poster="assets/tutorial-scale-tour.webp" aria-label="A synchronized piano roll above SineSoda while Native and Linear domains are dragged vertically and Log remains fixed"><source src="assets/tutorial-scale-tour.mp4" type="video/mp4"></video></div>
+              <figcaption><h3>Frequency axis options</h3>The Native and Linear axes scroll when you drag up or down. Log always shows the full range.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="use-cases" class="uses band">
+        <h2>Who it's for</h2>
+        <div class="grid">
+          <article><h3>Research and prototyping</h3><p>Try several time-frequency methods on the same live input before choosing one for your own analysis code.</p></article>
+          <article><h3>Audio engineering</h3><p>Look for masking, ringing resonances, low-end buildup, and overlapping transients, using whichever view shows the problem most clearly.</p></article>
+          <article><h3>Teaching and learning</h3><p>Show how time and frequency resolution trade off, and how perceptual and pitch-based scales differ, while the audio plays.</p></article>
+          <article><h3>Sound and music analysis</h3><p>Check harmonics, tuning, chords, and vibrato or other modulation without changing the signal.</p></article>
+        </div>
+      </section>
+
+      <section id="install" class="install band on-floor">
+        <h2>Three steps in FL Studio</h2>
+        <ol>
+          <li>Extract the archive and copy <code>SineSoda.vst3</code> into your user VST3 folder.
+            <small>macOS: ~/Library/Audio/<wbr>Plug-Ins/VST3</small>
+            <small>Windows: %LOCALAPPDATA%\<wbr>Programs\Common\VST3</small></li>
+          <li>Open <strong>Options → Manage plugins</strong> in FL Studio and select <strong>Find installed plugins</strong>.</li>
+          <li>Add SineSoda to a mixer effect slot.</li>
+        </ol>
         <div class="downloads">
           <a class="button primary" href="https://github.com/djm3622/SineSoda/releases/latest/download/SineSoda-macOS-universal.zip">Download for macOS</a>
           <a class="button" href="https://github.com/djm3622/SineSoda/releases/latest/download/SineSoda-Windows-x64.zip">Download for Windows</a>
         </div>
-        <p class="detail">macOS universal (Apple Silicon + Intel) · Windows x64 · VST3 · Apache-2.0</p>
-      </section>
-
-      <section class="transform-showcase" aria-labelledby="transform-showcase-title">
-        <div class="showcase-heading">
-          <div>
-            <p class="eyebrow">The transforms</p>
-            <h2 id="transform-showcase-title">What each transform shows</h2>
-          </div>
-          <p>All of these use the same settings where the setting applies: an 8,192-point analysis and a logarithmic frequency axis. Chroma always has twelve rows, one per note name.</p>
-        </div>
-        <div class="transform-atlas">
-          <figure class="transform-card"><img src="assets/transform-stft.webp" width="946" height="420" alt="Full-width STFT time-frequency history of the harmonic-resolution piano roll"><figcaption><strong>STFT</strong><span>The standard spectrogram, with evenly spaced FFT bins.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-log-filterbank.webp" width="946" height="420" alt="Full-width log-filterbank history of the harmonic-resolution piano roll" loading="lazy"><figcaption><strong>Log filterbank</strong><span>FFT energy grouped into bands, with the same number of bands per octave.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-mel.webp" width="946" height="420" alt="Full-width Mel-frequency history of the harmonic-resolution piano roll" loading="lazy"><figcaption><strong>Mel</strong><span>Bands on the mel scale. Good for judging overall tonal balance.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-bark.webp" width="946" height="420" alt="Full-width Bark-scale history of the harmonic-resolution piano roll" loading="lazy"><figcaption><strong>Bark</strong><span>Bands that follow the ear's critical bands, which helps when checking for masking.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-erb.webp" width="946" height="420" alt="Full-width ERB-scale history of the harmonic-resolution piano roll" loading="lazy"><figcaption><strong>ERB</strong><span>Bands sized like the ear's auditory filters, with more room for the low end.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-cqt.webp" width="946" height="420" alt="Full-width constant-Q history of the arpeggiated extended-chord piano roll" loading="lazy"><figcaption><strong>CQT</strong><span>A fixed number of bins per octave, so every note gets the same height. Good for chords and tuning.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-vqt.webp" width="946" height="420" alt="Full-width variable-Q history of the arpeggiated extended-chord piano roll" loading="lazy"><figcaption><strong>VQT</strong><span>Like CQT, but with shorter low-frequency windows so bass notes show up sooner.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-morlet-cwt.webp" width="946" height="420" alt="Full-width Morlet wavelet history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Morlet CWT</strong><span>A wavelet view: short windows up high, long windows down low. Onsets stand out.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-morse-cwt.webp" width="946" height="420" alt="Full-width Morse wavelet history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Morse CWT</strong><span>A wavelet whose shape follows the Q scale control, so you can trade time detail for frequency detail.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-stockwell.webp" width="946" height="420" alt="Full-width Stockwell history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Stockwell</strong><span>The window gets shorter as frequency rises, and phase is kept relative to a fixed time origin.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-reassigned-stft.webp" width="946" height="420" alt="Full-width frequency-reassigned STFT history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Reassigned STFT</strong><span>Moves STFT energy to its measured frequency, so lines are thinner and short notes separate.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-synchrosqueezed-cwt.webp" width="946" height="420" alt="Full-width synchrosqueezed wavelet history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Synchrosqueezed CWT</strong><span>Wavelet energy pulled onto each partial's instantaneous frequency, giving thin tracks.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-chroma.webp" width="946" height="420" alt="Full-width twelve-row chroma history of the arpeggiated extended-chord piano roll" loading="lazy"><figcaption><strong>Chroma</strong><span>Twelve rows, one per note name, with all octaves folded together.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-haar-wavelet-packet.webp" width="946" height="420" alt="Full-width Haar wavelet-packet history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Haar wavelet packet</strong><span>Splits the signal into short blocks. Picks up sudden changes and hard edges.</span></figcaption></figure>
-          <figure class="transform-card"><img src="assets/transform-smoothed-pseudo-wigner-ville.webp" width="946" height="420" alt="Full-width smoothed pseudo Wigner-Ville history of the staccato ascending piano roll" loading="lazy"><figcaption><strong>Smoothed pseudo Wigner–Ville</strong><span>Very sharp lines, with smoothing to keep cross-terms down.</span></figcaption></figure>
-        </div>
-      </section>
-
-      <section class="features" aria-label="Key features">
-        <article><h2>15 methods</h2><p>Switch between STFT, CQT, VQT, wavelets, Stockwell, reassigned and synchrosqueezed transforms, chroma, and more.</p></article>
-        <article><h2>Safe on a live track</h2><p>Analysis runs off the audio thread. The handoff is lock-free, the queues are bounded, and the plug-in lowers its update rate and recovers on its own if the computer falls behind.</p></article>
-        <article><h2>Open source</h2><p>The code, algorithm notes, tests, and build files are on GitHub under the Apache-2.0 license.</p></article>
-      </section>
-
-      <section id="examples" class="section-block">
-        <div class="section-intro">
-          <p class="eyebrow">Examples</p>
-          <h2>Three examples</h2>
-          <p>Each one pairs a short piano part with the transform that shows it best.</p>
-        </div>
-        <div class="signal-stories">
-          <article class="signal-story">
-            <div class="signal-copy"><p class="story-number">01</p><h3>Resolve notes and harmonics</h3><p>Four held extended chords with low roots and close upper voices. CQT gives every semitone the same height, so you can read off the octaves and the spacing between partials.</p><p class="story-settings">CQT · 8,192 points · Log display · 48 bins/octave</p></div>
-            <div class="signal-media"><img class="plugin-loop" src="assets/harmonic-resolution.gif" width="1000" height="960" loading="lazy" alt="A synchronized piano-roll playhead and scrolling CQT view for four sustained extended chords"></div>
-          </article>
-          <article class="signal-story">
-            <div class="signal-copy"><p class="story-number">02</p><h3>See where short notes start</h3><p>A rising line of short notes of different lengths, with octave accents. Reassignment keeps each note's start and end sharp instead of smearing them together.</p><p class="story-settings">Reassigned STFT · 8,192 points · Log display</p></div>
-            <div class="signal-media"><img class="plugin-loop" src="assets/transient-localization.gif" width="1000" height="960" loading="lazy" alt="A synchronized piano-roll playhead and scrolling frequency-reassigned STFT for short ascending transients"></div>
-          </article>
-          <article class="signal-story">
-            <div class="signal-copy"><p class="story-number">03</p><h3>Follow chord changes</h3><p>Arpeggios through major, minor, predominant, and dominant chords. Chroma folds every octave into twelve rows, so the chord tones line up no matter which octave they are played in.</p><p class="story-settings">Chroma · 8,192-point source analysis · 12 pitch classes</p></div>
-            <div class="signal-media"><img class="plugin-loop" src="assets/pitch-class-motion.gif" width="1000" height="960" loading="lazy" alt="A synchronized piano-roll playhead and scrolling Chroma view for four ascending harmonic arpeggios"></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="use-cases" class="section-block">
-        <div class="section-intro">
-          <p class="eyebrow">Use cases</p>
-          <h2>Who it's for</h2>
-        </div>
-        <div class="use-case-grid">
-          <article><span>01</span><h3>Research and prototyping</h3><p>Try several time-frequency methods on the same live input before choosing one for your own analysis code.</p></article>
-          <article><span>02</span><h3>Audio engineering</h3><p>Look for masking, ringing resonances, low-end buildup, and overlapping transients, using whichever view shows the problem most clearly.</p></article>
-          <article><span>03</span><h3>Teaching and learning</h3><p>Show how time and frequency resolution trade off, and how perceptual and pitch-based scales differ, while the audio plays.</p></article>
-          <article><span>04</span><h3>Sound and music analysis</h3><p>Check harmonics, tuning, chords, and vibrato or other modulation without changing the signal.</p></article>
-        </div>
-      </section>
-
-      <section id="capabilities" class="section-block">
-        <div class="section-intro">
-          <p class="eyebrow">Capabilities</p>
-          <h2>What you can adjust</h2>
-          <p>You can change the transform, frequency axis, resolution, scroll speed, and dB range while the audio keeps playing, so every comparison is on the same material.</p>
-        </div>
-        <div class="capability-grid">
-          <article><span>01</span><h3>Transforms</h3><p>FFT, filterbank, wavelet, reassigned, quadratic, and pitch-class methods.</p></article>
-          <article><span>02</span><h3>Musical frequency axis</h3><p>Log frequency, constant-Q spacing, and a piano keyboard along the side for reading notes and partials.</p></article>
-          <article><span>03</span><h3>Resolution</h3><p>FFT size up to 8,192 points, up to 512 bands, and up to 48 bins per octave.</p></article>
-          <article><span>04</span><h3>Analysis settings</h3><p>Speed, cutoff range, Q scale, and VQT gamma.</p></article>
-          <article><span>05</span><h3>Display</h3><p>Native, log, or linear frequency layout, with a dBFS floor and ceiling you set.</p></article>
-          <article><span>06</span><h3>Audio stays untouched</h3><p>The output is bit-identical to the input. If the analysis falls behind, the display slows down, never the audio.</p></article>
-        </div>
-      </section>
-
-      <section id="tutorials" class="section-block">
-        <div class="section-intro">
-          <p class="eyebrow">Tutorials</p>
-          <h2>The controls in action</h2>
-          <p>In both clips the music keeps playing while the settings change, so you can see what each control does.</p>
-        </div>
-        <div class="tutorial-grid">
-          <article>
-            <video class="tutorial-media" width="900" height="864" autoplay loop muted playsinline preload="metadata" aria-label="A piano roll with a synchronized playhead above SineSoda while all fifteen transforms and their relevant parameters change">
-              <source src="assets/tutorial-transform-tour.mp4" type="video/mp4">
-            </video>
-            <p class="tutorial-meta">Transform tour</p>
-            <h3>All fifteen transforms</h3>
-            <p>One phrase, shown with each transform in turn, while FFT size, bands, bins per octave, Q scale, and VQT gamma move through their full ranges.</p>
-          </article>
-          <article>
-            <img class="tutorial-media" src="assets/tutorial-scale-tour.gif" width="900" height="864" loading="lazy" alt="A synchronized piano roll above SineSoda while Native and Linear domains are dragged vertically and Log remains fixed">
-            <p class="tutorial-meta">Scale options</p>
-            <h3>Frequency axis options</h3>
-            <p>The Native and Linear axes scroll when you drag up or down. Log always shows the full range.</p>
-          </article>
-        </div>
-      </section>
-
-      <section id="install" class="install">
-        <p class="eyebrow">Install</p>
-        <h2>Three steps in FL Studio</h2>
-        <ol>
-          <li>Extract the archive and copy <code>SineSoda.vst3</code> into your user VST3 folder.</li>
-          <li>Open <strong>Options → Manage plugins</strong> in FL Studio and select <strong>Find installed plugins</strong>.</li>
-          <li>Add SineSoda to a mixer effect slot.</li>
-        </ol>
-        <p><a href="https://github.com/djm3622/SineSoda/blob/main/docs/INSTALL.md">Full installation guide →</a></p>
+        <p class="more">The macOS build is not notarized by Apple, so macOS may block it the first time. The <a href="https://github.com/djm3622/SineSoda/blob/main/docs/INSTALL.md">full installation guide</a> covers that. The code, algorithm notes, and tests are <a href="https://github.com/djm3622/SineSoda">on GitHub</a> under the Apache-2.0 license.</p>
       </section>
     </main>
 
-    <footer>
+    <footer class="on-floor">
       <span>SineSoda 1.0</span>
       <nav aria-label="Project links"><a href="https://github.com/djm3622/SineSoda">Source</a><a href="https://github.com/djm3622/SineSoda/releases/latest">All releases</a><a href="https://github.com/djm3622/SineSoda/issues">Issues</a></nav>
     </footer>
-    <script>
-      (function () {
-        var root = document.documentElement;
-        var toggle = document.querySelector('.theme-toggle');
-        var themeColor = document.querySelector('meta[name="theme-color"]');
-        var systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
-        var parentObserver = null;
-
-        function currentTheme() {
-          var explicitTheme = root.getAttribute('data-theme');
-          return explicitTheme === 'light' || explicitTheme === 'dark'
-            ? explicitTheme
-            : (systemTheme.matches ? 'dark' : 'light');
-        }
-
-        function updateControls() {
-          var dark = currentTheme() === 'dark';
-          var action = dark ? 'Switch to light mode' : 'Switch to dark mode';
-          toggle.textContent = dark ? '☀' : '☾';
-          toggle.setAttribute('aria-label', action);
-          toggle.setAttribute('title', action);
-          toggle.setAttribute('aria-pressed', String(dark));
-          themeColor.setAttribute('content', dark ? '#080b12' : '#f7fafc');
-        }
-
-        function applyTheme(theme, persist) {
-          if (theme !== 'light' && theme !== 'dark') return;
-          root.setAttribute('data-theme', theme);
-          if (persist) {
-            try {
-              localStorage.setItem('david-millard-theme', theme);
-            } catch (error) {
-              // The theme remains active for this page when storage is unavailable.
-            }
-          }
-          updateControls();
-        }
-
-        function syncFromParent() {
-          try {
-            if (window.parent === window) return false;
-            var parentRoot = window.parent.document.documentElement;
-            root.classList.add('is-embedded');
-            var sync = function () {
-              var theme = parentRoot.getAttribute('data-theme');
-              if (theme === 'light' || theme === 'dark') {
-                applyTheme(theme, false);
-              } else {
-                root.removeAttribute('data-theme');
-                updateControls();
-              }
-            };
-            parentObserver = new MutationObserver(sync);
-            parentObserver.observe(parentRoot, { attributes: true, attributeFilter: ['data-theme'] });
-            sync();
-            return true;
-          } catch (error) {
-            return false;
-          }
-        }
-
-        toggle.addEventListener('click', function () {
-          applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
-        });
-        systemTheme.addEventListener('change', function () {
-          if (!root.hasAttribute('data-theme')) updateControls();
-        });
-        window.addEventListener('storage', function (event) {
-          if (event.key === 'david-millard-theme') applyTheme(event.newValue, false);
-        });
-        window.addEventListener('message', function (event) {
-          if (event.data && event.data.type === 'theme') applyTheme(event.data.theme, false);
-        });
-
-        syncFromParent();
-        updateControls();
-      }());
-    </script>
-    <script>
-      (function () {
-        // Some browsers skip the autoplay attribute (for example Safari in Low Power Mode).
-        // Start muted tutorial videos when they scroll into view.
-        var videos = document.querySelectorAll('video.tutorial-media');
-        function start(video) {
-          video.muted = true;
-          var attempt = video.play();
-          if (attempt && attempt.catch) attempt.catch(function () {});
-        }
-        if (!('IntersectionObserver' in window)) {
-          videos.forEach(start);
-          return;
-        }
-        var observer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting && entry.target.paused) start(entry.target);
-          });
-        }, { threshold: 0.25 });
-        videos.forEach(function (video) { observer.observe(video); });
-      }());
-    </script>
+    <script src="site.js?v=2"></script>
   </body>
 </html>
