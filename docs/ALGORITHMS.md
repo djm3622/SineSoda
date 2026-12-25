@@ -85,8 +85,13 @@ the row is, while broadband noise reads higher in wider rows. In the bass, rows
 narrower than one FFT bin interpolate between bins: they are smooth, but do not
 resolve more than the FFT does. Bin zero (DC) is never used.
 
-With a rectangular window, and for tones below about six FFT bins, the leakage of
-the mirror image below 0 Hz adds an error of up to about 1 dB.
+The table holds from about two FFT bins upward. Below about six bins, and with a
+rectangular window, leakage of the mirror image below 0 Hz adds an error of up to
+about 1 dB. Below two bins the error grows to several dB, up to 9 dB for a
+flat-top window at the first bin. A larger FFT moves this limit down.
+
+VQT bass rows with a large gamma have windows shorter than two cycles. They also
+respond to a DC offset in the audio.
 
 ## Boundary assumptions
 
@@ -99,7 +104,7 @@ these transforms.
 middle of the frame. A wavelet may span at most the frame, at three standard
 deviations to each side; below that frequency its Q is reduced, so bass rows
 become broader instead of wrapping around the frame edges. With Q 1 this starts
-at about `2.9 * sampleRate / FFT size` (134 Hz for 2,048 samples at 48 kHz,
+at about `5.7 * sampleRate / FFT size` (134 Hz for 2,048 samples at 48 kHz,
 34 Hz for 8,192). A higher Q moves the limit up in proportion. Notes need about
 two and a half cycles in the frame to appear at the right row.
 
@@ -107,8 +112,9 @@ two and a half cycles in the frame to appear at the right row.
 latency is half its own window, so bass rows respond later than treble rows, and
 the complete longest window is needed before old zero-padding has left the
 history. A window is at most 4 seconds long, and all windows together at most
-16.8 million samples. The second limit only matters for 48 bins/octave
-at a high sample rate, a high Q, or a very low limit. It shortens the longest
+16.8 million samples. The second limit applies when many bins per octave,
+a high sample rate, a high Q, or a very low limit come together, for example 36
+bins/octave from 20 Hz at 192 kHz. It shortens the longest
 bass windows: levels stay correct, bass resolution drops.
 
 **Chroma** needs about six cycles of the lowest note. If the selected FFT is too

@@ -578,6 +578,53 @@ SINESODA_TEST(AnalysisEngineSpacesFramesWhenTheLoadGrows) {
   stream.expectConsistent();
 }
 
+SINESODA_TEST(AnalysisEngineRecoversItsRateAfterAnOverload) {
+  std::atomic<bool> slow{true};
+  auto settings = echoSettings();
+  settings.fftSize = 512;
+  settings.hopSize = 4800;
+  AnalysisEngine engine(settings, [&](const AnalysisSettings& requested, const auto*) {
+    return std::make_unique<EchoTransform>(requested, [&] {
+      if (slow) {
+        std::this_thread::sleep_for(120ms);
+      }
+    });
+  });
+  CountingStream stream{engine, 0, {}};
+  const auto feedUntil = [&](const std::function<bool(std::size_t)>& reached) {
+    return waitUntil([&] {
+      if (engine.queuedAudioSamples() < 4800) {
+        stream.push(4800);
+      }
+      stream.collect();
+      return !stream.frames.empty() && reached(stream.frames.back().hopSamples);
+    });
+  };
+  SINESODA_EXPECT_TRUE(feedUntil([](std::size_t hop) { return hop >= 9600; }));
+  slow = false;
+  SINESODA_EXPECT_TRUE(feedUntil([](std::size_t hop) { return hop == 4800; }));
+  SINESODA_EXPECT_TRUE(engine.statusMessage().empty());
+}
+
+SINESODA_TEST(AnalysisEngineClearsTheErrorOfAnUndoneChange) {
+  auto settings = echoSettings();
+  AnalysisEngine engine(settings, [](const AnalysisSettings& requested, const auto* cancel) {
+    if (requested.transform == TransformKind::Mel) {
+      throw std::runtime_error("no such transform");
+    }
+    return echoTransform(requested, cancel);
+  });
+  CountingStream stream{engine, 0, {}};
+  stream.push(8);
+  SINESODA_EXPECT_TRUE(stream.collectUntil(8));
+  auto broken = settings;
+  broken.transform = TransformKind::Mel;
+  engine.requestSettings(broken);
+  SINESODA_EXPECT_TRUE(waitUntil([&] { return !engine.statusMessage().empty(); }));
+  engine.requestSettings(settings);
+  SINESODA_EXPECT_TRUE(waitUntil([&] { return engine.statusMessage().empty(); }));
+}
+
 SINESODA_TEST(AnalysisEngineAbandonsKernelsNobodyNeeds) {
   std::atomic<int> slowBuilds{0};
   std::atomic<int> cancelled{0};

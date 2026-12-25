@@ -303,7 +303,8 @@ void SineSoda::OnIdle() {
 
 #if IPLUG_EDITOR
 void SineSoda::OnUIOpen() {
-  analysisEngine_.setDisplayConsumerActive(!GetParam(kPaused)->Bool());
+  // A paused display stops the engine again at its first tick.
+  analysisEngine_.setDisplayConsumerActive(true);
   Plugin::OnUIOpen();
 }
 
@@ -400,6 +401,8 @@ bool SineSoda::SerializeState(IByteChunk& chunk) const {
   return SerializeEditorSize(chunk);
 }
 
+// Damaged states change nothing. iPlug2 seeks the host's stream to the returned
+// position even for an error, so this never returns -1.
 int SineSoda::UnserializeState(const IByteChunk& chunk, int startPos) {
   std::int32_t magic = 0;
   std::int32_t count = kLegacyParameterCount;
@@ -413,16 +416,16 @@ int SineSoda::UnserializeState(const IByteChunk& chunk, int startPos) {
     position = chunk.Get(&version, startPos + static_cast<int>(sizeof(magic)));
     position = chunk.Get(&bodySize, position);
     if (position < 0 || bodySize < 0 || bodySize > chunk.Size() - position) {
-      return -1;
+      return chunk.Size();
     }
     end = position + bodySize;
     position = chunk.Get(&count, position);
     if (position < 0 || position > end || count < 0 ||
         count > (end - position) / static_cast<int>(sizeof(double))) {
-      return -1;
+      return chunk.Size();
     }
   } else if (end > chunk.Size()) {
-    return -1;
+    return chunk.Size();
   }
 
   for (int index = 0; index < kNumParams; ++index) {

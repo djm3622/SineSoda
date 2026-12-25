@@ -101,11 +101,8 @@ The validator does not check what the editor looks like.
 
 ### Results for 2.0.0
 
-- The plug-in code in a Linux VST3 module without graphics: 47/47 standard and
-  537/537 extensive tests passed. That module had the new drawing and
-  analysis-thread code, but not yet the new transform code.
-- The release archives for macOS and Windows go through both suites in GitHub
-  Actions. See the run for the release tag.
+The release archives for macOS and Windows go through the standard and extensive
+suites in GitHub Actions. A release is only published if both pass.
 
 ### Results for 1.0.0 on macOS
 
@@ -123,7 +120,7 @@ every release. It runs the core tests with sanitizers and the plug-in tests on L
 For macOS and Windows it then builds the archive, unpacks it, and checks that:
 
 - the license and third-party notices are inside;
-- the version in the bundle matches `src/plugin/config.h` and the release tag;
+- the version in the bundle matches `config.h` and the release tag;
 - the Mac binary contains arm64 and x86_64, needs no more than macOS 11, and has
   a valid ad-hoc signature;
 - the Windows binary contains the font under the name the plug-in looks up;

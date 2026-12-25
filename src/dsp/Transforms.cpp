@@ -768,6 +768,10 @@ class ReassignedStftTransform final : public IFrameTransform {
       bandwidths_.push_back(static_cast<float>(binWidth));
     }
     powers_.resize(centers_.size());
+    lowestBin_ = static_cast<float>(
+        std::min(settings_.minFrequency / binWidth, static_cast<double>(range_.first)));
+    highestBin_ = static_cast<float>(
+        std::max(settings_.maxFrequency / binWidth, static_cast<double>(range_.last)));
   }
 
   [[nodiscard]] std::size_t requiredSamples() const noexcept override { return settings_.fftSize; }
@@ -794,12 +798,15 @@ class ReassignedStftTransform final : public IFrameTransform {
 
     for (std::size_t bin = 1; bin <= settings_.fftSize / 2; ++bin) {
       const float amplitude = kernel_.amplitude(bin);
-      const float destinationBin = std::round(kernel_.frequency(bin));
-      if (amplitude <= kSmallestAmplitude || !(destinationBin >= static_cast<float>(range_.first) &&
-                                               destinationBin <= static_cast<float>(range_.last))) {
+      const float frequency = kernel_.frequency(bin);
+      if (amplitude <= kSmallestAmplitude ||
+          !(frequency >= lowestBin_ && frequency <= highestBin_)) {
         continue;
       }
-      const std::size_t destination = static_cast<std::size_t>(destinationBin) - range_.first;
+      // A tone just inside a limit can be nearest to a bin just outside it.
+      const std::size_t destination =
+          std::clamp(static_cast<std::size_t>(std::round(frequency)), range_.first, range_.last) -
+          range_.first;
       const float power = amplitude * amplitude;
       const std::complex<double> coefficient(kernel_.coefficient(bin));
       const std::complex<double> timeWeighted(timeSpectrum_[bin]);
@@ -819,6 +826,8 @@ class ReassignedStftTransform final : public IFrameTransform {
  private:
   AnalysisSettings settings_;
   BinRange range_;
+  float lowestBin_ = 0.0F;
+  float highestBin_ = 0.0F;
   ReassignmentKernel kernel_;
   Fft fft_;
   std::vector<float> timeWindow_;

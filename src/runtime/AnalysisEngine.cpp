@@ -23,10 +23,12 @@ using namespace std::chrono_literals;
 constexpr auto kSettlingTime = 30ms;
 constexpr auto kMaximumSettlingTime = 80ms;
 
-// Shares of one core. Frames are spaced to stay under the target; the spacing
-// is only changed later if the load is above the limit, so it does not flicker.
+// Shares of one core. Frames are spaced to stay under the target. Every later
+// change of the spacing clears the picture, so it takes a load above the limit,
+// or many calm windows of half a second in a row.
 constexpr double kTargetLoad = 0.6;
 constexpr double kLoadLimit = 0.9;
+constexpr int kCalmWindows = 20;
 
 // Decaying tails after the audio stops would otherwise reach denormals, which
 // are many times slower to compute.
@@ -139,6 +141,7 @@ class AnalysisEngine::Worker {
     buildFailed_ = false;
     if (analyzer_ != nullptr &&
         dsp::canonicalSettings(settings) == dsp::canonicalSettings(analyzer_->settings())) {
+      reportSpacing();  // replaces the error of a failed change that was undone
       return;
     }
 
@@ -171,17 +174,23 @@ class AnalysisEngine::Worker {
       secondsPerFrame = run == 0 ? seconds : std::min(secondsPerFrame, seconds);
     }
 
-    // Reopening the display with the same settings keeps the spacing unless it
-    // no longer fits, so the picture from before can continue.
+    // Keep a spacing that still fits, so that noise in the measurement does not
+    // clear a picture that could continue.
     std::size_t interval = affordableInterval(settings, secondsPerFrame);
     const auto canonical = dsp::canonicalSettings(settings);
-    if (canonical == measuredSettings_ && interval_ <= interval * 2 &&
+    const bool sameSettings = canonical == measuredSettings_;
+    const bool sameTiming = measuredSettings_ &&
+                            canonical.transform == measuredSettings_->transform &&
+                            canonical.sampleRate == measuredSettings_->sampleRate &&
+                            canonical.hopSize == measuredSettings_->hopSize;
+    if ((sameSettings ? interval_ <= interval * 2 : sameTiming && interval_ * 3 <= interval * 4) &&
         workerLoad(settings, secondsPerFrame, interval_) <= kLoadLimit) {
       interval = interval_;
     }
     next->skip(position_);
     analyzer_ = std::move(next);
     measuredSettings_ = canonical;
+    calmWindowsNeeded_ = kCalmWindows;
     setInterval(interval);
   }
 
@@ -191,9 +200,15 @@ class AnalysisEngine::Worker {
     busySeconds_ = 0.0;
     busyFrames_ = 0;
     busyWindows_ = 0;
-    engine_.setStatus(interval > analyzer_->settings().hopSize
+    calmWindows_ = 0;
+    calmSecondsPerFrame_ = 0.0;
+    reportSpacing();
+  }
+
+  void reportSpacing() {
+    engine_.setStatus(interval_ > analyzer_->settings().hopSize
                           ? "Update rate limited to keep up in real time (effective " +
-                                std::to_string(interval) + "-sample hop)"
+                                std::to_string(interval_) + "-sample hop)"
                           : std::string());
   }
 
@@ -254,7 +269,7 @@ class AnalysisEngine::Worker {
     return true;
   }
 
-  // The cost measured in build() can turn out too low on a busy machine. Two
+  // The cost measured in build() can turn out wrong on a busy machine. Two
   // overloaded windows in a row are needed, so one long stall changes nothing.
   void trackLoad(double seconds, std::size_t frames) {
     busySeconds_ += seconds;
@@ -267,10 +282,26 @@ class AnalysisEngine::Worker {
     const double secondsPerFrame = busySeconds_ / static_cast<double>(busyFrames_);
     busySeconds_ = 0.0;
     busyFrames_ = 0;
-    if (workerLoad(settings, secondsPerFrame, interval_) <= kLoadLimit) {
-      busyWindows_ = 0;
-    } else if (++busyWindows_ == 2) {
-      setInterval(affordableInterval(settings, secondsPerFrame));
+    if (workerLoad(settings, secondsPerFrame, interval_) > kLoadLimit) {
+      calmWindows_ = 0;
+      calmSecondsPerFrame_ = 0.0;
+      if (++busyWindows_ == 2) {
+        // Load that comes back makes the next attempt to speed up wait longer.
+        calmWindowsNeeded_ = std::min(calmWindowsNeeded_ * 2, kCalmWindows * 32);
+        setInterval(affordableInterval(settings, secondsPerFrame));
+      }
+      return;
+    }
+    busyWindows_ = 0;
+    calmSecondsPerFrame_ = std::max(calmSecondsPerFrame_, secondsPerFrame);
+    if (++calmWindows_ < calmWindowsNeeded_) {
+      return;
+    }
+    const std::size_t shorter = affordableInterval(settings, calmSecondsPerFrame_);
+    calmWindows_ = 0;
+    calmSecondsPerFrame_ = 0.0;
+    if (shorter * 4 <= interval_ * 3) {
+      setInterval(shorter);
     }
   }
 
@@ -307,6 +338,9 @@ class AnalysisEngine::Worker {
   double busySeconds_ = 0.0;
   std::size_t busyFrames_ = 0;
   int busyWindows_ = 0;
+  int calmWindows_ = 0;
+  int calmWindowsNeeded_ = kCalmWindows;
+  double calmSecondsPerFrame_ = 0.0;  // the slowest of the calm windows
   StoredFrame stored_;
   // Small, because the destructor and new settings wait for a block to finish.
   std::array<float, 1024> block_{};

@@ -311,6 +311,15 @@ SINESODA_TEST(statesFromLaterVersionsLoadWhatIsKnown) {
   SINESODA_EXPECT_EQ(window.width, 1300);
 }
 
+SINESODA_TEST(unfreezingWhileTheEditorOpensStartsTheDisplay) {
+  auto plugin = makePlugin();
+  plugin->GetParam(kPaused)->Set(1);
+  HostWindow window(*plugin);
+  plugin->GetParam(kPaused)->Set(0);
+  playTone(*plugin, 800);
+  SINESODA_EXPECT_TRUE(plugin->spectrogramHistory_.columns().size() > 40);
+}
+
 SINESODA_TEST(damagedStatesLeaveSettingsAlone) {
   auto plugin = makePlugin();
   MemoryStream good;
@@ -319,13 +328,17 @@ SINESODA_TEST(damagedStatesLeaveSettingsAlone) {
   const auto expectUntouched = [&](const char* data, int size) {
     IByteChunk chunk;
     chunk.PutBytes(data, size);
-    SINESODA_EXPECT_EQ(plugin->UnserializeState(chunk, 0), -1);
+    SINESODA_EXPECT_EQ(plugin->UnserializeState(chunk, 0), chunk.Size());
     SINESODA_EXPECT_EQ(plugin->GetParam(kTransform)->Int(), 7);
   };
   const int bodyEnd = static_cast<int>(good.getSize()) - static_cast<int>(sizeof(std::int32_t));
   for (int size = 0; size < bodyEnd; ++size) {
     expectUntouched(good.getData(), size);
   }
+  MemoryStream truncated(good.getData(), good.getSize() / 2);
+  plugin->setState(&truncated);
+  SINESODA_EXPECT_EQ(plugin->GetParam(kTransform)->Int(), 7);
+  SINESODA_EXPECT_TRUE(!plugin->GetBypassed());
   std::vector<char> bytes(good.getData(), good.getData() + good.getSize());
   for (const std::int32_t bad : {-1, 1 << 30, 0x7FFFFFFF}) {
     for (const int offset : {8, 12}) {

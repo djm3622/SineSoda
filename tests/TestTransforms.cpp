@@ -754,6 +754,19 @@ SINESODA_TEST(ReassignmentConcentratesTonesWithEveryWindow) {
   }
 }
 
+SINESODA_TEST(ReassignedStftKeepsTonesNextToTheLimits) {
+  auto settings = settingsFor(TransformKind::ReassignedStft);
+  settings.maxFrequency = 1000.0;
+  auto frame = analyzeTone(settings, 997.0);
+  expect(decibels(frame.magnitudes[maximumIndex(frame.magnitudes)]) > -3.5, "high", __LINE__);
+  frame = analyzeTone(settings, 1040.0);
+  expect(decibels(frame.magnitudes[maximumIndex(frame.magnitudes)]) < -20.0, "outside", __LINE__);
+  settings.fftSize = 1024;
+  settings.minFrequency = 150.0;
+  frame = analyzeTone(settings, 160.0);
+  expect(decibels(frame.magnitudes[maximumIndex(frame.magnitudes)]) > -3.5, "low", __LINE__);
+}
+
 SINESODA_TEST(ReassignedTimePointsAtAnImpulse) {
   auto settings = settingsFor(TransformKind::ReassignedStft);
   const auto transform = sinesoda::dsp::makeTransform(settings);

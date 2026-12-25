@@ -38,6 +38,7 @@ jobs:
             label: macOS universal
             archive: SineSoda-macOS-universal.zip
             generator: -G Ninja -DSINESODA_UNIVERSAL_MACOS=ON
+            validator: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           - os: windows-2022
             label: Windows x64
             archive: SineSoda-Windows-x64.zip
@@ -79,7 +80,7 @@ jobs:
         run: codesign --verify --deep --strict --verbose=2 unpacked/SineSoda.vst3
       - name: Build Steinberg's validator
         run: |
-          cmake -S _deps/vst3sdk-src -B build/validator ${{ matrix.generator }} \
+          cmake -S _deps/vst3sdk-src -B build/validator ${{ matrix.generator }} ${{ matrix.validator }} \
             -DCMAKE_BUILD_TYPE=Release \
             -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
             -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF
