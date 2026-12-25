@@ -1,19 +1,27 @@
-# Third-party notices
+# Third-party software
 
-SineSoda source is Apache-2.0. The VST3 target links the following permissively
-licensed source dependencies at build time.
+SineSoda source is Apache-2.0. This page lists where the other parts come from.
+The full license texts of everything inside the plug-in are in
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), which is also in both
+download archives. Update both files when a pinned version changes.
 
 ## iPlug2
 
 - Source: <https://github.com/iPlug2/iPlug2>
 - Pinned commit: `5c2df9dce3f5258acfeff3846a6a9563f382212c`
 - License: zlib-style; copyright the iPlug2 developers and contributors
-- Upstream notice: `_deps/iplug2-src/LICENSE.txt` after CMake population
+- Upstream notice: `_deps/iplug2-src/LICENSE.txt` after the first configure
 
-iPlug2 incorporates or can optionally use additional permissive components.
-SineSoda's Metal/NanoVG UI build uses the subset selected by iPlug2's CMake
-target; retain the corresponding upstream source notices when redistributing
-source or binaries.
+These parts of the iPlug2 repository also end up in the plug-in:
+
+| Part | License | Platform |
+|---|---|---|
+| WDL | zlib-style | both |
+| NanoVG, fontstash, NanoSVG | zlib | both |
+| stb_image, stb_truetype, stb_textedit | public domain or MIT | both |
+| MetalNanoVG | MIT | macOS |
+| Red Sweater text field cell | MIT | macOS |
+| glad and Khronos headers | see the notices | Windows |
 
 ## Steinberg VST3 SDK
 
@@ -23,7 +31,7 @@ source or binaries.
 - License: MIT
 - Copyright: 2025 Steinberg Media Technologies GmbH
 - Upstream notice:
-  `_deps/vst3sdk-src/LICENSE.txt` after CMake population
+  `_deps/vst3sdk-src/LICENSE.txt` after the first configure
 
 The VST3 Usage Guidelines distributed by Steinberg also govern use of the VST
 trademarks and logo. SineSoda does not include Steinberg sample plug-ins or
