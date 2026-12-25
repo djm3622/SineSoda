@@ -2,31 +2,53 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 namespace sinesoda::dsp {
 
-StreamingAnalyzer::StreamingAnalyzer(const AnalysisSettings& settings) { configure(settings); }
+StreamingAnalyzer::StreamingAnalyzer(const AnalysisSettings& settings, TransformFactory factory,
+                                     const std::atomic<bool>* cancel)
+    : factory_(std::move(factory)) {
+  configure(settings, cancel);
+}
 
-void StreamingAnalyzer::configure(const AnalysisSettings& settings) {
+void StreamingAnalyzer::configure(const AnalysisSettings& settings,
+                                  const std::atomic<bool>* cancel) {
   settings.validate();
-  settings_ = settings;
-  transform_ = makeTransform(settings_);
-  const auto required = transform_->requiredSamples();
+  auto transform = factory_(settings, cancel);
+  const auto required = transform->requiredSamples();
   if (required == 0) {
     throw std::logic_error("transform requested an empty analysis window");
   }
-  history_.assign(required, 0.0F);
-  contiguousFrame_.assign(required, 0.0F);
+  std::vector<float> history(required, 0.0F);
+  std::vector<float> contiguousFrame(required, 0.0F);
+  settings_ = settings;
+  transform_ = std::move(transform);
+  history_ = std::move(history);
+  contiguousFrame_ = std::move(contiguousFrame);
+  frameInterval_ = settings.hopSize;
   reset();
 }
 
 void StreamingAnalyzer::reset() {
   std::fill(history_.begin(), history_.end(), 0.0F);
-  std::fill(contiguousFrame_.begin(), contiguousFrame_.end(), 0.0F);
   writeIndex_ = 0;
-  samplesSinceFrame_ = 0;
-  samplesProcessed_ = 0;
   outputFrame_ = {};
+}
+
+void StreamingAnalyzer::skip(std::uint64_t count) {
+  if (count == 0) {
+    return;
+  }
+  samplesProcessed_ += count;
+  reset();
+}
+
+void StreamingAnalyzer::setFrameInterval(std::size_t samples) {
+  if (samples == 0) {
+    throw std::invalid_argument("frame interval must be positive");
+  }
+  frameInterval_ = samples;
 }
 
 void StreamingAnalyzer::push(std::span<const float> samples, const FrameCallback& callback) {
@@ -36,13 +58,22 @@ void StreamingAnalyzer::push(std::span<const float> samples, const FrameCallback
   for (const float sample : samples) {
     history_[writeIndex_] = sample;
     writeIndex_ = (writeIndex_ + 1) % history_.size();
-    ++samplesSinceFrame_;
     ++samplesProcessed_;
-    if (samplesSinceFrame_ >= settings_.hopSize) {
-      samplesSinceFrame_ -= settings_.hopSize;
+    // Frames stay on one grid of positions, so a gap is always a whole number
+    // of frames.
+    if (samplesProcessed_ % frameInterval_ == 0) {
       emitFrame(callback);
     }
   }
+}
+
+void StreamingAnalyzer::analyzeProbe() {
+  std::uint32_t state = 1;
+  for (float& sample : contiguousFrame_) {
+    state = state * 1664525U + 1013904223U;
+    sample = static_cast<float>(state >> 16U) / 327680.0F - 0.1F;
+  }
+  transform_->analyze(contiguousFrame_, outputFrame_);
 }
 
 void StreamingAnalyzer::emitFrame(const FrameCallback& callback) {
@@ -54,7 +85,7 @@ void StreamingAnalyzer::emitFrame(const FrameCallback& callback) {
 
   transform_->analyze(contiguousFrame_, outputFrame_);
   outputFrame_.endSample = samplesProcessed_;
-  outputFrame_.hopSamples = settings_.hopSize;
+  outputFrame_.hopSamples = frameInterval_;
   outputFrame_.sampleRate = settings_.sampleRate;
   outputFrame_.analysisWindowSamples = transform_->requiredSamples();
   callback(outputFrame_);

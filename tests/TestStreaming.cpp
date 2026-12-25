@@ -4,6 +4,7 @@
 #include <numbers>
 #include <vector>
 
+#include "FakeTransform.h"
 #include "TestSupport.h"
 #include "sinesoda/dsp/AnalysisSettings.h"
 #include "sinesoda/dsp/SpectralFrame.h"
@@ -20,6 +21,13 @@ std::vector<float> makeSignal(std::size_t size, double sampleRate) {
                                        0.2 * std::sin(twoPi * 1700.0 * time));
   }
   return signal;
+}
+
+sinesoda::dsp::AnalysisSettings echoSettings(std::size_t hop) {
+  sinesoda::dsp::AnalysisSettings settings;
+  settings.fftSize = 32;
+  settings.hopSize = hop;
+  return settings;
 }
 
 }  // namespace
@@ -72,19 +80,65 @@ SINESODA_TEST(StreamingResultDoesNotDependOnHostBlockSizes) {
   }
 }
 
-SINESODA_TEST(StreamingResetClearsPositionAndHistory) {
-  sinesoda::dsp::AnalysisSettings settings;
-  settings.fftSize = 512;
-  settings.hopSize = 128;
-  sinesoda::dsp::StreamingAnalyzer analyzer(settings);
-  const auto signal = makeSignal(512, settings.sampleRate);
-  analyzer.push(signal, [](const auto&) {});
-  SINESODA_EXPECT_EQ(analyzer.samplesProcessed(), 512U);
-  analyzer.reset();
-  SINESODA_EXPECT_EQ(analyzer.samplesProcessed(), 0U);
+SINESODA_TEST(StreamingAnalyzerPassesTheNewestSamplesInTimeOrder) {
+  auto settings = echoSettings(3);
+  sinesoda::dsp::StreamingAnalyzer analyzer(settings, sinesoda::test::echoTransform);
+  std::vector<sinesoda::dsp::SpectralFrame> frames;
+  analyzer.push(sinesoda::test::countingSignal(0, 20),
+                [&](const auto& frame) { frames.push_back(frame); });
+  SINESODA_EXPECT_EQ(frames.size(), 6U);
+  // The signal counts samples, so sample n of the stream has the value n.
+  SINESODA_EXPECT_EQ(frames[0].magnitudes, (std::vector<float>{0, 0, 0, 0, 0, 1, 2, 3}));
+  SINESODA_EXPECT_EQ(frames[5].magnitudes, (std::vector<float>{11, 12, 13, 14, 15, 16, 17, 18}));
+}
 
-  sinesoda::dsp::SpectralFrame first;
-  analyzer.push(std::span<const float>(signal).first(128),
-                [&](const auto& frame) { first = frame; });
-  SINESODA_EXPECT_EQ(first.endSample, 128U);
+SINESODA_TEST(StreamingResetClearsHistoryAndKeepsPosition) {
+  sinesoda::dsp::StreamingAnalyzer analyzer(echoSettings(4), sinesoda::test::echoTransform);
+  analyzer.push(sinesoda::test::countingSignal(0, 16), [](const auto&) {});
+  analyzer.reset();
+  SINESODA_EXPECT_EQ(analyzer.samplesProcessed(), 16U);
+
+  sinesoda::dsp::SpectralFrame frame;
+  analyzer.push(sinesoda::test::countingSignal(16, 4), [&](const auto& next) { frame = next; });
+  SINESODA_EXPECT_EQ(frame.endSample, 20U);
+  SINESODA_EXPECT_EQ(frame.magnitudes, (std::vector<float>{0, 0, 0, 0, 17, 18, 19, 20}));
+}
+
+SINESODA_TEST(StreamingSkipLeavesAGapOnTheSameGrid) {
+  sinesoda::dsp::StreamingAnalyzer analyzer(echoSettings(4), sinesoda::test::echoTransform);
+  std::vector<sinesoda::dsp::SpectralFrame> frames;
+  const auto keep = [&](const auto& frame) { frames.push_back(frame); };
+  analyzer.push(sinesoda::test::countingSignal(0, 8), keep);
+  analyzer.skip(10);
+  analyzer.push(sinesoda::test::countingSignal(18, 6), keep);
+  SINESODA_EXPECT_EQ(frames.size(), 4U);
+  SINESODA_EXPECT_EQ(frames[1].endSample, 8U);
+  SINESODA_EXPECT_EQ(frames[2].endSample, 20U);
+  SINESODA_EXPECT_EQ(frames[2].magnitudes, (std::vector<float>{0, 0, 0, 0, 0, 0, 19, 20}));
+  SINESODA_EXPECT_EQ(frames[3].endSample, 24U);
+}
+
+SINESODA_TEST(StreamingReconfigurationKeepsPosition) {
+  auto settings = echoSettings(4);
+  sinesoda::dsp::StreamingAnalyzer analyzer(settings, sinesoda::test::echoTransform);
+  analyzer.push(sinesoda::test::countingSignal(0, 8), [](const auto&) {});
+  settings.sampleRate = 96000.0;
+  settings.hopSize = 2;
+  analyzer.configure(settings);
+  sinesoda::dsp::SpectralFrame frame;
+  analyzer.push(sinesoda::test::countingSignal(8, 2), [&](const auto& next) { frame = next; });
+  SINESODA_EXPECT_EQ(frame.endSample, 10U);
+  SINESODA_EXPECT_EQ(frame.hopSamples, 2U);
+  SINESODA_EXPECT_EQ(frame.sampleRate, 96000.0);
+}
+
+SINESODA_TEST(StreamingFrameIntervalMayExceedTheLargestHop) {
+  sinesoda::dsp::StreamingAnalyzer analyzer(echoSettings(4), sinesoda::test::echoTransform);
+  analyzer.setFrameInterval(2000);
+  std::vector<sinesoda::dsp::SpectralFrame> frames;
+  analyzer.push(sinesoda::test::countingSignal(0, 5000),
+                [&](const auto& frame) { frames.push_back(frame); });
+  SINESODA_EXPECT_EQ(frames.size(), 2U);
+  SINESODA_EXPECT_EQ(frames[1].endSample, 4000U);
+  SINESODA_EXPECT_EQ(frames[1].hopSamples, 2000U);
 }
