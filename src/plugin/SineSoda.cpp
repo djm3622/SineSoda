@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 
 #include "IControls.h"
@@ -16,6 +17,24 @@ namespace {
 constexpr int kFftSizes[]{1024, 2048, 4096, 8192};
 constexpr int kHopDivisors[]{2, 4, 8, 16};
 constexpr int kBinsPerOctaveValues[]{12, 24, 36, 48};
+
+// Keeps the analysed range from collapsing when the cutoffs meet or cross.
+constexpr double kMinimumRangeOctaves = 1.0 / 3.0;
+
+// Version 1.0.0 saved 15 bare doubles. The first is the transform number, whose
+// low four bytes are zero, so this marker cannot be mistaken for an old state.
+constexpr std::int32_t kStateMagic = 0x53534454;
+constexpr std::int32_t kStateVersion = 2;
+constexpr int kLegacyParameterCount = kPaused + 1;
+constexpr int kEditorSizeBytes = 2 * sizeof(int) + sizeof(float);
+
+void setSavedValue(IParam& parameter, double value) {
+  if (std::isfinite(value)) {
+    parameter.Set(value);
+  } else {
+    parameter.SetToDefault();
+  }
+}
 
 IRECT controlBounds(int tag, const IRECT& bounds) {
   IRECT content = bounds.GetPadded(-10.0F);
@@ -48,13 +67,15 @@ IRECT controlBounds(int tag, const IRECT& bounds) {
     case kQScaleTag:
       return primary.GetGridCell(0, 4, 1, 5).GetPadded(-3.0F);
     case kGammaTag:
-      return secondary.GetGridCell(0, 0, 1, 4).GetPadded(-3.0F);
+      return secondary.GetGridCell(0, 0, 1, 5).GetPadded(-3.0F);
+    case kTuningTag:
+      return secondary.GetGridCell(0, 1, 1, 5).GetPadded(-3.0F);
     case kDbFloorTag:
-      return secondary.GetGridCell(0, 1, 1, 4).GetPadded(-3.0F);
+      return secondary.GetGridCell(0, 2, 1, 5).GetPadded(-3.0F);
     case kDbCeilingTag:
-      return secondary.GetGridCell(0, 2, 1, 4).GetPadded(-3.0F);
+      return secondary.GetGridCell(0, 3, 1, 5).GetPadded(-3.0F);
     case kPausedTag:
-      return secondary.GetGridCell(0, 3, 1, 4).GetPadded(-3.0F);
+      return secondary.GetGridCell(0, 4, 1, 5).GetPadded(-3.0F);
     case kSpectrogramTag:
       return content.GetPadded(0.0F, -2.0F, 0.0F, 0.0F);
     default:
@@ -124,7 +145,7 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
                    "Analysis", IParam::ShapePowCurve(3.0));
   GetParam(kMaxFrequency)
       ->InitDouble("Maximum frequency", 20000.0, 1000.0, 24000.0, 10.0, "Hz", IParam::kFlagsNone,
-                   "Analysis", IParam::ShapePowCurve(0.35));
+                   "Analysis", IParam::ShapeExp());
   GetParam(kQScale)->InitDouble("Q scale", 1.0, 0.25, 4.0, 0.01, "x");
   GetParam(kGamma)->InitDouble("VQT gamma", 0.0, 0.0, 200.0, 0.1, "Hz", IParam::kFlagsNone,
                                "Analysis", IParam::ShapePowCurve(2.0));
@@ -135,6 +156,8 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
   GetParam(kDisplayScale)->InitEnum("Display scale", 1, {"Native", "Log", "Linear"});
   GetParam(kPaused)->InitBool("Display", false, "", IParam::kFlagsNone, "Display", "Live",
                               "Paused");
+  GetParam(kTuning)->InitDouble("Tuning", 0.0, -100.0, 100.0, 0.1, "cents", IParam::kFlagsNone,
+                                "Analysis");
 
 #if IPLUG_EDITOR
   mMakeGraphicsFunc = [&]() {
@@ -147,7 +170,8 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
     constexpr int tags[]{kSpectrogramTag,  kTransformTag, kFftSizeTag,       kWindowTag,
                          kHopRatioTag,     kBandCountTag, kBinsPerOctaveTag, kMinFrequencyTag,
                          kMaxFrequencyTag, kQScaleTag,    kGammaTag,         kDbFloorTag,
-                         kDbCeilingTag,    kPaletteTag,   kDisplayScaleTag,  kPausedTag};
+                         kDbCeilingTag,    kPaletteTag,   kDisplayScaleTag,  kPausedTag,
+                         kTuningTag};
     if (graphics->NControls() != 0) {
       graphics->GetBackgroundControl()->SetTargetAndDrawRECTs(bounds);
       for (const int tag : tags) {
@@ -158,7 +182,9 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
       return;
     }
 
-    graphics->LoadFont(kSineSodaFontId, ROBOTO_FN);
+    // Typing a slider value opens a native text box, which crashes on Windows if
+    // its font is missing.
+    const bool valuesEditable = graphics->LoadFont(kSineSodaFontId, ROBOTO_FN);
     graphics->SetLayoutOnResize(true);
     graphics->EnableMouseOver(true);
     graphics->AttachCornerResizer(EUIResizerMode::Size, true, IColor(0, 0, 0, 0),
@@ -168,9 +194,9 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
     const IVStyle sliderStyle = makeSliderStyle();
     const IVStyle toggleStyle = makeToggleStyle();
 
-    graphics->AttachControl(
-        new SpectrogramControl(controlBounds(kSpectrogramTag, bounds), analysisEngine_),
-        kSpectrogramTag);
+    graphics->AttachControl(new SpectrogramControl(controlBounds(kSpectrogramTag, bounds),
+                                                   analysisEngine_, spectrogramHistory_),
+                            kSpectrogramTag);
     graphics->AttachControl(new IVMenuButtonControl(controlBounds(kTransformTag, bounds),
                                                     kTransform, "TRANSFORM", menuStyle),
                             kTransformTag);
@@ -194,8 +220,9 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
         kHopRatioTag);
     const auto attachSlider = [&](int tag, int parameter, const char* label) {
       graphics->AttachControl(
-          new IVSliderControl(controlBounds(tag, bounds), parameter, label, sliderStyle, true,
-                              EDirection::Horizontal, DEFAULT_GEARING, 5.5F, 4.0F, true),
+          new IVSliderControl(controlBounds(tag, bounds), parameter, label, sliderStyle,
+                              valuesEditable, EDirection::Horizontal, DEFAULT_GEARING, 5.5F, 4.0F,
+                              true),
           tag);
     };
     attachSlider(kBandCountTag, kBandCount, "BANDS");
@@ -203,6 +230,7 @@ SineSoda::SineSoda(const InstanceInfo& info) : Plugin(info, MakeConfig(kNumParam
     attachSlider(kMaxFrequencyTag, kMaxFrequency, "HIGH CUTOFF");
     attachSlider(kQScaleTag, kQScale, "Q SCALE");
     attachSlider(kGammaTag, kGamma, "VQT GAMMA");
+    attachSlider(kTuningTag, kTuning, "TUNING");
     attachSlider(kDbFloorTag, kDbFloor, "COLOR FLOOR");
     attachSlider(kDbCeilingTag, kDbCeiling, "COLOR CEILING");
     graphics->AttachControl(
@@ -239,15 +267,21 @@ void SineSoda::ProcessBlock(sample** inputs, sample** outputs, int nFrames) {
   }
 }
 
-void SineSoda::OnReset() { publishAnalysisSettings(); }
+// Hosts may call both of these on the audio thread, so they only leave a note.
+void SineSoda::OnReset() { analysisSettingsDirty_.store(true, std::memory_order_release); }
 
 void SineSoda::OnParamChange(int parameterIndex) {
-  if (parameterIndex >= kTransform && parameterIndex <= kGamma) {
-    publishAnalysisSettings();
+  if (parameterIndex <= kGamma || parameterIndex == kTuning) {
+    analysisSettingsDirty_.store(true, std::memory_order_release);
   }
 }
 
+// iPlug2 runs this from a main-thread timer for the life of the plug-in, with
+// or without an open editor.
 void SineSoda::OnIdle() {
+  if (analysisSettingsDirty_.exchange(false, std::memory_order_acquire)) {
+    publishAnalysisSettings();
+  }
   if (auto* graphics = GetUI()) {
     if (auto* control = graphics->GetControlWithTag(kSpectrogramTag)) {
       auto* spectrogram = dynamic_cast<SpectrogramControl*>(control);
@@ -269,7 +303,7 @@ void SineSoda::OnIdle() {
 
 #if IPLUG_EDITOR
 void SineSoda::OnUIOpen() {
-  analysisEngine_.setDisplayConsumerActive(true);
+  analysisEngine_.setDisplayConsumerActive(!GetParam(kPaused)->Bool());
   Plugin::OnUIOpen();
 }
 
@@ -278,13 +312,28 @@ void SineSoda::OnUIClose() {
   Plugin::OnUIClose();
 }
 
+// The host reports window pixels. On Windows those are larger than the layout
+// units by the display scale; on macOS they are the same.
 void SineSoda::OnParentWindowResize(int width, int height) {
-  int constrainedWidth = width;
-  int constrainedHeight = height;
-  const bool withinLimits = ConstrainEditorResize(constrainedWidth, constrainedHeight);
+  auto* graphics = GetUI();
+  if (graphics == nullptr) {
+    return;
+  }
+  const float scale = graphics->GetPlatformWindowScale();
+  int layoutWidth = static_cast<int>(static_cast<float>(width) / scale);
+  int layoutHeight = static_cast<int>(static_cast<float>(height) / scale);
+  const bool withinLimits = ConstrainEditorResize(layoutWidth, layoutHeight);
 
-  if (GetUI() != nullptr) {
-    GetUI()->Resize(constrainedWidth, constrainedHeight, 1.0F, !withinLimits);
+  SetEditorSize(width, height);
+  graphics->Resize(layoutWidth, layoutHeight, 1.0F, false);
+
+  // Ask once for a legal size. A host that answers with the same size again
+  // must not send us round in circles.
+  if (!withinLimits && !correctingHostSize_) {
+    correctingHostSize_ = true;
+    EditorResize(static_cast<int>(static_cast<float>(layoutWidth) * scale),
+                 static_cast<int>(static_cast<float>(layoutHeight) * scale));
+    correctingHostSize_ = false;
   }
 }
 
@@ -311,17 +360,104 @@ sinesoda::dsp::AnalysisSettings SineSoda::currentAnalysisSettings() const {
   settings.binsPerOctave = kBinsPerOctaveValues[GetParam(kBinsPerOctave)->Int()];
   const double nyquist = settings.sampleRate * 0.5;
   settings.maxFrequency = std::min(GetParam(kMaxFrequency)->Value(), nyquist);
-  settings.minFrequency = std::min(GetParam(kMinFrequency)->Value(), settings.maxFrequency * 0.5);
+  settings.minFrequency = std::min(GetParam(kMinFrequency)->Value(),
+                                   settings.maxFrequency * std::exp2(-kMinimumRangeOctaves));
+  settings.tuningCents = GetParam(kTuning)->Value();
   settings.qScale = GetParam(kQScale)->Value();
   settings.gamma = GetParam(kGamma)->Value();
   return settings;
 }
 
 void SineSoda::publishAnalysisSettings() {
+  const auto settings = currentAnalysisSettings();
+  if (settings == publishedSettings_) {
+    return;
+  }
   try {
-    analysisEngine_.requestSettings(currentAnalysisSettings());
+    analysisEngine_.requestSettings(settings);
+    publishedSettings_ = settings;
   } catch (...) {
     // Host-provided parameter batches can be transiently inconsistent. The
     // last validated analyzer remains active until the next notification.
   }
+}
+
+// Layout: magic, version, body size, then the body: parameter count, that many
+// doubles, editor size. The body size lets this version skip whatever a later
+// one adds, and find the bypass flag that iPlug2 writes after it.
+bool SineSoda::SerializeState(IByteChunk& chunk) const {
+  const std::int32_t count = kNumParams;
+  const std::int32_t bodySize =
+      static_cast<std::int32_t>(sizeof(count) + count * sizeof(double)) + kEditorSizeBytes;
+  chunk.Put(&kStateMagic);
+  chunk.Put(&kStateVersion);
+  chunk.Put(&bodySize);
+  chunk.Put(&count);
+  for (int index = 0; index < count; ++index) {
+    const double value = GetParam(index)->Value();
+    chunk.Put(&value);
+  }
+  return SerializeEditorSize(chunk);
+}
+
+int SineSoda::UnserializeState(const IByteChunk& chunk, int startPos) {
+  std::int32_t magic = 0;
+  std::int32_t count = kLegacyParameterCount;
+  int position = startPos;
+  int end = startPos + kLegacyParameterCount * static_cast<int>(sizeof(double));
+
+  const bool versioned = chunk.Get(&magic, startPos) > 0 && magic == kStateMagic;
+  if (versioned) {
+    std::int32_t version = 0;
+    std::int32_t bodySize = 0;
+    position = chunk.Get(&version, startPos + static_cast<int>(sizeof(magic)));
+    position = chunk.Get(&bodySize, position);
+    if (position < 0 || bodySize < 0 || bodySize > chunk.Size() - position) {
+      return -1;
+    }
+    end = position + bodySize;
+    position = chunk.Get(&count, position);
+    if (position < 0 || position > end || count < 0 ||
+        count > (end - position) / static_cast<int>(sizeof(double))) {
+      return -1;
+    }
+  } else if (end > chunk.Size()) {
+    return -1;
+  }
+
+  for (int index = 0; index < kNumParams; ++index) {
+    if (index < count) {
+      double value = 0.0;
+      chunk.Get(&value, position + index * static_cast<int>(sizeof(double)));
+      setSavedValue(*GetParam(index), value);
+    } else {
+      GetParam(index)->SetToDefault();
+    }
+  }
+  position += count * static_cast<int>(sizeof(double));
+
+#if IPLUG_EDITOR
+  // Only for the next opening: a preset change should not resize an open window.
+  if (versioned && end - position >= kEditorSizeBytes && GetUI() == nullptr) {
+    int width = 0;
+    int height = 0;
+    chunk.Get(&height, chunk.Get(&width, position));
+    if (width > 0 && height > 0) {
+      ConstrainEditorResize(width, height);
+      SetEditorSize(width, height);
+      UnserializeEditorSize(chunk, position);
+    }
+  }
+#endif
+
+  OnParamReset(kPresetRecall);
+  return end;
+}
+
+void SineSoda::OnRestoreState() {
+  Plugin::OnRestoreState();
+#ifdef VST3_API
+  // iPlug2 restores the host-visible bypass parameter but not the processor.
+  SetBypassed(getParamNormalized(kBypassParam) > 0.5);
+#endif
 }
