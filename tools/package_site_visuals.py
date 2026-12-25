@@ -578,6 +578,10 @@ def write_video(
             "21",
             "-pix_fmt",
             "yuv420p",
+            # Name the colour matrix ffmpeg used, or browsers guess and shift the palette.
+            "-bsf:v",
+            "h264_metadata=colour_primaries=1:transfer_characteristics=13"
+            ":matrix_coefficients=6:video_full_range_flag=0",
             "-movflags",
             "+faststart",
             str(destination.resolve()),
