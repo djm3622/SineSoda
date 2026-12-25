@@ -1,4 +1,6 @@
+#include <cmath>
 #include <complex>
+#include <numbers>
 #include <vector>
 
 #include "TestSupport.h"
@@ -32,6 +34,30 @@ SINESODA_TEST(FftRoundTripRecoversComplexInput) {
   for (std::size_t index = 0; index < size; ++index) {
     SINESODA_EXPECT_NEAR(values[index].real(), original[index].real(), 2.0e-5);
     SINESODA_EXPECT_NEAR(values[index].imag(), original[index].imag(), 2.0e-5);
+  }
+}
+
+SINESODA_TEST(FftMatchesTheDefinition) {
+  for (const std::size_t size : {2U, 4U, 8U, 128U}) {
+    Fft fft(size);
+    std::vector<std::complex<float>> values(size);
+    for (std::size_t index = 0; index < size; ++index) {
+      const double time = static_cast<double>(index);
+      values[index] = {static_cast<float>(std::sin(1.3 * time)),
+                       static_cast<float>(std::cos(0.7 * time * time))};
+    }
+    const auto input = values;
+    fft.transform(values, false);
+    for (std::size_t bin = 0; bin < size; ++bin) {
+      std::complex<double> expected(0.0, 0.0);
+      for (std::size_t index = 0; index < size; ++index) {
+        const double phase = -2.0 * std::numbers::pi_v<double> *
+                             static_cast<double>(bin * index % size) / static_cast<double>(size);
+        expected += std::complex<double>(input[index]) * std::polar(1.0, phase);
+      }
+      SINESODA_EXPECT_NEAR(values[bin].real(), expected.real(), 2.0e-5);
+      SINESODA_EXPECT_NEAR(values[bin].imag(), expected.imag(), 2.0e-5);
+    }
   }
 }
 

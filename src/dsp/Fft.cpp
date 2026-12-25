@@ -23,7 +23,7 @@ std::size_t nextPowerOfTwo(std::size_t value) {
   return value + 1;
 }
 
-Fft::Fft(std::size_t size) : size_(size), bitReversal_(size), twiddles_(size / 2) {
+Fft::Fft(std::size_t size) : size_(size), bitReversal_(size) {
   if (!isPowerOfTwo(size_) || size_ < 2) {
     throw std::invalid_argument("FFT size must be a power of two of at least two");
   }
@@ -42,11 +42,16 @@ Fft::Fft(std::size_t size) : size_(size), bitReversal_(size), twiddles_(size / 2
     bitReversal_[index] = reversed;
   }
 
-  constexpr double twoPi = 2.0 * std::numbers::pi_v<double>;
-  for (std::size_t index = 0; index < twiddles_.size(); ++index) {
-    const double phase = -twoPi * static_cast<double>(index) / static_cast<double>(size_);
-    twiddles_[index] = std::complex<float>(static_cast<float>(std::cos(phase)),
-                                           static_cast<float>(std::sin(phase)));
+  // The factors of each stage are stored next to each other, in stage order.
+  // The first stage only needs the factor one and is not stored.
+  constexpr double pi = std::numbers::pi_v<double>;
+  twiddles_.reserve(size_);
+  for (std::size_t half = 2; half < size_; half *= 2) {
+    for (std::size_t index = 0; index < half; ++index) {
+      const double phase = -pi * static_cast<double>(index) / static_cast<double>(half);
+      twiddles_.emplace_back(static_cast<float>(std::cos(phase)),
+                             static_cast<float>(std::sin(phase)));
+    }
   }
 }
 
@@ -72,19 +77,32 @@ void Fft::transform(std::span<std::complex<float>> values, bool inverse) const {
     }
   }
 
-  for (std::size_t length = 2; length <= size_; length <<= 1U) {
-    const std::size_t half = length / 2;
-    const std::size_t stride = size_ / length;
-    for (std::size_t offset = 0; offset < size_; offset += length) {
+  for (std::size_t index = 0; index < size_; index += 2) {
+    const auto even = values[index];
+    const auto odd = values[index + 1];
+    values[index] = even + odd;
+    values[index + 1] = even - odd;
+  }
+
+  const float direction = inverse ? -1.0F : 1.0F;
+  const std::complex<float>* twiddles = twiddles_.data();
+  for (std::size_t half = 2; half < size_; half *= 2) {
+    for (std::size_t offset = 0; offset < size_; offset += 2 * half) {
+      std::complex<float>* lower = values.data() + offset;
+      std::complex<float>* upper = lower + half;
       for (std::size_t index = 0; index < half; ++index) {
-        const auto twiddle =
-            inverse ? std::conj(twiddles_[index * stride]) : twiddles_[index * stride];
-        const auto even = values[offset + index];
-        const auto odd = values[offset + index + half] * twiddle;
-        values[offset + index] = even + odd;
-        values[offset + index + half] = even - odd;
+        // Written out because operator* also handles infinities, which is slow.
+        const float cosine = twiddles[index].real();
+        const float sine = direction * twiddles[index].imag();
+        const float oddReal = upper[index].real() * cosine - upper[index].imag() * sine;
+        const float oddImaginary = upper[index].real() * sine + upper[index].imag() * cosine;
+        const float evenReal = lower[index].real();
+        const float evenImaginary = lower[index].imag();
+        lower[index] = {evenReal + oddReal, evenImaginary + oddImaginary};
+        upper[index] = {evenReal - oddReal, evenImaginary - oddImaginary};
       }
     }
+    twiddles += half;
   }
 
   if (inverse) {
