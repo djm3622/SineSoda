@@ -452,6 +452,9 @@ SINESODA_TEST(AnalysisEngineAppliesSettingsDuringAutomation) {
     melBuilt = melBuilt || requested.transform == TransformKind::Mel;
     return echoTransform(requested, cancel);
   });
+  CountingStream stream{engine, 0, {}};
+  stream.push(4);
+  SINESODA_EXPECT_TRUE(stream.collectUntil(4));
   settings.transform = TransformKind::Mel;
   // Changes arrive well within the settling time and never pause.
   const auto start = Clock::now();
@@ -466,24 +469,35 @@ SINESODA_TEST(AnalysisEngineAppliesSettingsDuringAutomation) {
 
 SINESODA_TEST(AnalysisEngineIgnoresSettingsThatChangeNothing) {
   std::atomic<int> builds{0};
-  auto settings = echoSettings();
+  Gate gate;
+  const auto settings = echoSettings();
   AnalysisEngine engine(settings, [&](const AnalysisSettings& requested, const auto* cancel) {
     ++builds;
-    return echoTransform(requested, cancel);
+    return gate.factory()(requested, cancel);
   });
-  SINESODA_EXPECT_TRUE(waitUntil([&] { return builds == 1; }));
+  CountingStream stream{engine, 0, {}};
+  stream.push(4);
+  SINESODA_EXPECT_TRUE(stream.collectUntil(4));
+
+  // Settings that differ only in what the transform does not use.
+  auto unused = settings;
+  unused.gamma = 20.0;
+  if (sinesoda::dsp::canonicalSettings(unused) == sinesoda::dsp::canonicalSettings(settings)) {
+    engine.requestSettings(unused);
+  }
+  // A change that is taken back before the worker gets to see it.
+  gate.open = false;
+  stream.push(4);
+  SINESODA_EXPECT_TRUE(waitUntil([&] { return gate.waiting.load(); }));
+  auto other = settings;
+  other.window = sinesoda::dsp::WindowKind::Hamming;
+  engine.requestSettings(other);
   engine.requestSettings(settings);
-  auto irrelevant = settings;
-  irrelevant.gamma = 20.0;
-  irrelevant =
-      sinesoda::dsp::canonicalSettings(irrelevant) == sinesoda::dsp::canonicalSettings(settings)
-          ? irrelevant
-          : settings;
-  engine.requestSettings(irrelevant);
+  gate.open = true;
   std::this_thread::sleep_for(200ms);
   SINESODA_EXPECT_EQ(builds.load(), 1);
-  settings.window = sinesoda::dsp::WindowKind::Hamming;
-  engine.requestSettings(settings);
+
+  engine.requestSettings(other);
   SINESODA_EXPECT_TRUE(waitUntil([&] { return builds == 2; }));
 }
 
@@ -602,6 +616,9 @@ SINESODA_TEST(AnalysisEngineAbandonsKernelsNobodyNeeds) {
     // Closing the display stops a build and reopening starts it again.
     engine.requestSettings(slow);
     SINESODA_EXPECT_TRUE(waitUntil([&] { return slowBuilds == 2; }));
+    engine.requestSettings(slow);  // the same again must not restart it
+    std::this_thread::sleep_for(50ms);
+    SINESODA_EXPECT_EQ(cancelled.load(), 1);
     engine.setDisplayConsumerActive(false);
     SINESODA_EXPECT_TRUE(waitUntil([&] { return cancelled == 2; }));
     engine.setDisplayConsumerActive(true);
