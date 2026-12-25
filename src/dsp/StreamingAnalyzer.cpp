@@ -54,6 +54,8 @@ void StreamingAnalyzer::emitFrame(const FrameCallback& callback) {
 
   transform_->analyze(contiguousFrame_, outputFrame_);
   outputFrame_.endSample = samplesProcessed_;
+  outputFrame_.hopSamples = settings_.hopSize;
+  outputFrame_.sampleRate = settings_.sampleRate;
   outputFrame_.analysisWindowSamples = transform_->requiredSamples();
   callback(outputFrame_);
 }

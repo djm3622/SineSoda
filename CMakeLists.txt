@@ -41,7 +41,8 @@ add_library(
   src/dsp/SpectralFrame.cpp
   src/dsp/StreamingAnalyzer.cpp
   src/dsp/Transforms.cpp
-  src/runtime/AnalysisEngine.cpp)
+  src/runtime/AnalysisEngine.cpp
+  src/ui/SpectrogramHistory.cpp)
 add_library(SineSoda::DSP ALIAS SineSodaDSP)
 
 target_include_directories(
@@ -77,6 +78,7 @@ if(SINESODA_BUILD_TESTS)
     tests/TestMain.cpp
     tests/TestAxisLayout.cpp
     tests/TestFft.cpp
+    tests/TestHistory.cpp
     tests/TestScales.cpp
     tests/TestStreaming.cpp
     tests/TestTransforms.cpp
@@ -108,6 +110,7 @@ set(
   ${CMAKE_CURRENT_SOURCE_DIR}/include/sinesoda/runtime/AnalysisEngine.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/sinesoda/runtime/SpscRing.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/sinesoda/ui/AxisLayout.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/sinesoda/ui/SpectrogramHistory.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/sinesoda/ui/SpectrogramRaster.h
   ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/AnalysisSettings.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Fft.cpp
@@ -116,12 +119,14 @@ set(
   ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/StreamingAnalyzer.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/dsp/Transforms.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/AnalysisEngine.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/SpectrogramHistory.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/SineSoda.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/SineSoda.h
   ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/SpectrogramControl.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/SpectrogramControl.h
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestFft.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestAxisLayout.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestHistory.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestMain.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestRuntime.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/TestScales.cpp

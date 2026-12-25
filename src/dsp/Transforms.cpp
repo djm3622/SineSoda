@@ -838,7 +838,9 @@ class SmoothedPseudoWignerVilleTransform final : public IFrameTransform {
 
 }  // namespace
 
-std::unique_ptr<IFrameTransform> makeTransform(const AnalysisSettings& settings) {
+std::unique_ptr<IFrameTransform> makeTransform(const AnalysisSettings& settings,
+                                               const std::atomic<bool>* cancel) {
+  static_cast<void>(cancel);
   settings.validate();
   switch (settings.transform) {
     case TransformKind::Stft:
@@ -874,5 +876,12 @@ std::unique_ptr<IFrameTransform> makeTransform(const AnalysisSettings& settings)
   }
   throw std::invalid_argument("unsupported transform kind");
 }
+
+std::vector<double> geometricCenters(const AnalysisSettings& settings) {
+  const auto centers = makeGeometricCenters(settings);
+  return {centers.begin(), centers.end()};
+}
+
+AnalysisSettings canonicalSettings(const AnalysisSettings& settings) { return settings; }
 
 }  // namespace sinesoda::dsp

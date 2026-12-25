@@ -10,6 +10,10 @@ namespace sinesoda::dsp {
 struct SpectralFrame {
   TransformKind transform = TransformKind::Stft;
   std::uint64_t endSample = 0;
+  // Samples between consecutive frames and the rate they were captured at. A
+  // larger step in endSample means audio or frames were skipped in between.
+  std::size_t hopSamples = 0;
+  double sampleRate = 0.0;
   std::size_t analysisWindowSamples = 0;
   std::vector<float> centerFrequencies;
   std::vector<float> bandwidths;

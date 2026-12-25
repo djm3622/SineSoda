@@ -47,6 +47,7 @@ struct AnalysisSettings {
   double maximumWindowSeconds = 4.0;
 
   void validate() const;
+  bool operator==(const AnalysisSettings&) const = default;
 };
 
 [[nodiscard]] std::string_view transformName(TransformKind kind) noexcept;

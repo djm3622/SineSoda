@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
+#include <exception>
 #include <span>
+#include <vector>
 
 #include "sinesoda/dsp/AnalysisSettings.h"
 #include "sinesoda/dsp/SpectralFrame.h"
@@ -16,6 +19,21 @@ class IFrameTransform {
   virtual void analyze(std::span<const float> input, SpectralFrame& output) = 0;
 };
 
-[[nodiscard]] std::unique_ptr<IFrameTransform> makeTransform(const AnalysisSettings& settings);
+// Construction can be abandoned by setting `cancel`; makeTransform then throws
+// TransformCancelled.
+class TransformCancelled final : public std::exception {
+ public:
+  [[nodiscard]] const char* what() const noexcept override { return "transform cancelled"; }
+};
+
+[[nodiscard]] std::unique_ptr<IFrameTransform> makeTransform(
+    const AnalysisSettings& settings, const std::atomic<bool>* cancel = nullptr);
+
+// Row centers used by CQT, VQT, and the wavelet banks.
+[[nodiscard]] std::vector<double> geometricCenters(const AnalysisSettings& settings);
+
+// Resets every field that the selected transform does not use to its default,
+// so two settings that would produce the same analysis compare equal.
+[[nodiscard]] AnalysisSettings canonicalSettings(const AnalysisSettings& settings);
 
 }  // namespace sinesoda::dsp
