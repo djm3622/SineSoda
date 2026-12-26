@@ -18,6 +18,7 @@
 #include "sinesoda/dsp/SpectralFrame.h"
 #include "sinesoda/dsp/StreamingAnalyzer.h"
 #include "sinesoda/dsp/Transforms.h"
+#include "sinesoda/ui/SpectrogramRaster.h"
 
 namespace {
 
@@ -172,8 +173,8 @@ std::vector<float> synthesizeEvents(std::size_t size, const std::vector<NoteEven
   for (const auto& event : events) {
     const std::size_t first =
         std::min(size, static_cast<std::size_t>(std::max(event.start, 0.0) * kSampleRate));
-    const std::size_t last =
-        std::min(size, static_cast<std::size_t>((event.start + event.duration) * kSampleRate));
+    const std::size_t last = std::min(
+        size, static_cast<std::size_t>(std::max(event.start + event.duration, 0.0) * kSampleRate));
     const double fundamental = midiToHertz(event.midiNote);
     for (std::size_t sample = first; sample < last; ++sample) {
       const double localTime = static_cast<double>(sample - first) / kSampleRate;
@@ -212,8 +213,8 @@ std::vector<float> synthesizeLoopingSignal(std::size_t size, SignalKind kind,
   const double loopDuration = static_cast<double>(loopSize) / kSampleRate;
   const auto loopEvents = makeNoteEvents(kind, loopDuration);
   std::vector<NoteEvent> events;
-  events.reserve(loopEvents.size() * 2);
-  for (int cycle = -1; cycle <= 0; ++cycle) {
+  events.reserve(loopEvents.size() * 4);
+  for (int cycle = -2; cycle <= 1; ++cycle) {
     for (const auto& event : loopEvents) {
       auto shifted = event;
       shifted.start += loopStart + static_cast<double>(cycle) * loopDuration;
@@ -335,32 +336,21 @@ Rgb viridis(float normalized) {
               colors[static_cast<std::size_t>(lower + 1)].blue)};
 }
 
-float interpolateMagnitude(const SpectralFrame& frame, double frequency) {
-  if (frame.magnitudes.empty()) {
-    return 0.0F;
-  }
-  const auto upper = std::lower_bound(frame.centerFrequencies.begin(),
-                                      frame.centerFrequencies.end(), static_cast<float>(frequency));
-  if (upper == frame.centerFrequencies.begin()) {
-    return frame.magnitudes.front();
-  }
-  if (upper == frame.centerFrequencies.end()) {
-    return frame.magnitudes.back();
-  }
-  const std::size_t upperIndex = static_cast<std::size_t>(upper - frame.centerFrequencies.begin());
-  const std::size_t lowerIndex = upperIndex - 1;
-  const float lowerFrequency = frame.centerFrequencies[lowerIndex];
-  const float upperFrequency = frame.centerFrequencies[upperIndex];
-  const float fraction = static_cast<float>((frequency - lowerFrequency) /
-                                            std::max(upperFrequency - lowerFrequency, 1.0F));
-  return std::lerp(frame.magnitudes[lowerIndex], frame.magnitudes[upperIndex],
-                   std::clamp(fraction, 0.0F, 1.0F));
-}
-
-double displayFrequency(double normalized, FrequencyScale scale) {
+// Where each band sits on the plot, from 0 (bottom) to 1 (top).
+std::vector<float> bandPositions(const SpectralFrame& frame, TransformKind transform,
+                                 FrequencyScale scale) {
   const double lower = sinesoda::dsp::scaleFromHertz(kMinFrequency, scale);
   const double upper = sinesoda::dsp::scaleFromHertz(kMaxFrequency, scale);
-  return sinesoda::dsp::hertzFromScale(std::lerp(lower, upper, normalized), scale);
+  std::vector<float> positions(frame.centerFrequencies.size());
+  for (std::size_t band = 0; band < positions.size(); ++band) {
+    positions[band] =
+        transform == TransformKind::Chroma
+            ? (static_cast<float>(band) + 0.5F) / static_cast<float>(positions.size())
+            : static_cast<float>(
+                  (sinesoda::dsp::scaleFromHertz(frame.centerFrequencies[band], scale) - lower) /
+                  (upper - lower));
+  }
+  return positions;
 }
 
 Image renderSpectrogram(const std::vector<SpectralFrame>& transformFrames, TransformKind transform,
@@ -372,27 +362,25 @@ Image renderSpectrogram(const std::vector<SpectralFrame>& transformFrames, Trans
 
   const std::size_t history = std::min(historyFrames, transformEnd + 1);
   const std::size_t firstFrame = transformEnd + 1 - history;
-  for (int x = 0; x < canvasWidth; ++x) {
-    const std::size_t column =
-        std::min(history - 1, static_cast<std::size_t>(static_cast<double>(x) /
-                                                       static_cast<double>(canvasWidth) *
-                                                       static_cast<double>(history)));
-    const auto& frame = transformFrames[firstFrame + column];
+  // Rows are read exactly as the plug-in's display reads them.
+  std::vector<sinesoda::ui::RowBands> rows(static_cast<std::size_t>(canvasHeight));
+  sinesoda::ui::makeRowBands(bandPositions(transformFrames[transformEnd], transform, scale), rows);
+  std::vector<float> decibels;
+  for (std::size_t column = 0; column < history; ++column) {
+    const auto& magnitudes = transformFrames[firstFrame + column].magnitudes;
+    decibels.resize(magnitudes.size());
+    std::transform(magnitudes.begin(), magnitudes.end(), decibels.begin(),
+                   [](float magnitude) { return sinesoda::dsp::amplitudeToDb(magnitude); });
+    const int left = static_cast<int>(column * static_cast<std::size_t>(canvasWidth) / history);
+    const int right =
+        static_cast<int>((column + 1) * static_cast<std::size_t>(canvasWidth) / history);
     for (int y = 0; y < canvasHeight; ++y) {
-      float magnitude = 0.0F;
-      if (transform == TransformKind::Chroma) {
-        const std::size_t band = std::min<std::size_t>(
-            frame.magnitudes.size() - 1,
-            static_cast<std::size_t>((canvasHeight - 1 - y) *
-                                     static_cast<int>(frame.magnitudes.size()) / canvasHeight));
-        magnitude = frame.magnitudes[band];
-      } else {
-        const double normalized =
-            1.0 - (static_cast<double>(y) + 0.5) / static_cast<double>(canvasHeight);
-        magnitude = interpolateMagnitude(frame, displayFrequency(normalized, scale));
+      const float level =
+          sinesoda::ui::readRow(decibels, rows[static_cast<std::size_t>(y)]).decibels;
+      const Rgb color = viridis((level + 96.0F) / 96.0F);
+      for (int x = left; x < right; ++x) {
+        image.set(x, y, color);
       }
-      const float decibels = sinesoda::dsp::amplitudeToDb(magnitude, -96.0F);
-      image.set(x, y, viridis((decibels + 96.0F) / 96.0F));
     }
   }
 
@@ -416,9 +404,14 @@ Image renderComparison(TransformKind transform, SignalKind signalKind) {
   settings.hopSize = kComparisonHopSize;
   const std::size_t requiredSamples = sinesoda::dsp::makeTransform(settings)->requiredSamples();
   const std::size_t loopSize = kComparisonFrames * kComparisonHopSize;
-  const std::size_t signalSize = requiredSamples + 2 * loopSize;
+  // A frame shows its middle, so the picture ends half a frame after the phrase
+  // does and events line up with the time axis. CQT and VQT windows all end at the
+  // newest sample instead.
+  const bool trailing = transform == TransformKind::Cqt || transform == TransformKind::Vqt;
+  const std::size_t lookahead = trailing ? 0 : kFftSize / 2;
+  const std::size_t signalSize = requiredSamples + 2 * loopSize + lookahead;
   const auto signal =
-      synthesizeLoopingSignal(signalSize, signalKind, signalSize - loopSize, loopSize);
+      synthesizeLoopingSignal(signalSize, signalKind, signalSize - loopSize - lookahead, loopSize);
   const auto frames = analyze(settings, signal);
   return renderSpectrogram(frames, transform, frames.size() - 1, FrequencyScale::Logarithmic,
                            kComparisonWidth, kComparisonHeight, kComparisonFrames);
@@ -437,24 +430,33 @@ void writePpm(const std::filesystem::path& path, const Image& image) {
   }
 }
 
-std::filesystem::path parseOutputRoot(int argc, char** argv) {
+struct Options {
   std::filesystem::path output = "artifacts/qa/site-visual-export";
+  bool comparisonOnly = false;
+};
+
+Options parseOptions(int argc, char** argv) {
+  Options options;
   for (int index = 1; index < argc; ++index) {
     const std::string_view argument(argv[index]);
     if (argument == "--output" && index + 1 < argc) {
-      output = argv[++index];
+      options.output = argv[++index];
+    } else if (argument == "--comparison-only") {
+      options.comparisonOnly = true;
     } else {
-      throw std::invalid_argument("usage: SineSodaSiteVisuals [--output DIRECTORY]");
+      throw std::invalid_argument(
+          "usage: SineSodaSiteVisuals [--output DIRECTORY] [--comparison-only]");
     }
   }
-  return output;
+  return options;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
   try {
-    const auto outputRoot = parseOutputRoot(argc, argv);
+    const Options options = parseOptions(argc, argv);
+    const auto& outputRoot = options.output;
     const auto snapshotRoot = outputRoot / "snapshots";
     const auto animationRoot = outputRoot / "animations";
     const auto parameterSweepRoot = outputRoot / "parameter-sweeps";
@@ -468,6 +470,20 @@ int main(int argc, char** argv) {
 
     for (std::size_t index = 0; index < kTransforms.size(); ++index) {
       const TransformKind transform = kTransforms[index];
+      const auto slug = std::string(kSlugs[index]);
+      constexpr std::array<std::pair<SignalKind, std::string_view>, 3> kPhrases{{
+          {SignalKind::HarmonicResolution, "chords"},
+          {SignalKind::PitchStructure, "arpeggios"},
+          {SignalKind::TransientMotion, "short-notes"},
+      }};
+      for (const auto& [phrase, phraseSlug] : kPhrases) {
+        writePpm(comparisonRoot / (std::string(phraseSlug) + "-" + slug + ".ppm"),
+                 renderComparison(transform, phrase));
+      }
+      if (options.comparisonOnly) {
+        continue;
+      }
+
       const AnalysisSettings settings = makeSettings(transform);
       const std::size_t requiredSamples = sinesoda::dsp::makeTransform(settings)->requiredSamples();
       // Two loop lengths provide a complete pre-roll before the captured cycle.
@@ -481,19 +497,8 @@ int main(int argc, char** argv) {
       const auto snapshotSignal =
           synthesizeLoopingSignal(signalSize, SignalKind::HarmonicResolution, loopStart, loopSize);
       const auto transformFrames = analyze(settings, snapshotSignal);
-      const auto slug = std::string(kSlugs[index]);
       writePpm(snapshotRoot / (slug + ".ppm"),
                renderSpectrogram(transformFrames, transform, transformFrames.size() - 1));
-
-      constexpr std::array<std::pair<SignalKind, std::string_view>, 3> kPhrases{{
-          {SignalKind::HarmonicResolution, "chords"},
-          {SignalKind::PitchStructure, "arpeggios"},
-          {SignalKind::TransientMotion, "short-notes"},
-      }};
-      for (const auto& [phrase, phraseSlug] : kPhrases) {
-        writePpm(comparisonRoot / (std::string(phraseSlug) + "-" + slug + ".ppm"),
-                 renderComparison(transform, phrase));
-      }
 
       const auto [lowSettings, highSettings] = makeParameterSweepSettings(transform);
       writePpm(parameterSweepRoot / (slug + "-low.ppm"),
@@ -523,6 +528,10 @@ int main(int argc, char** argv) {
         }
       }
       std::cout << "[visual] " << sinesoda::dsp::transformName(transform) << " @ 8192\n";
+    }
+
+    if (options.comparisonOnly) {
+      return 0;
     }
 
     constexpr std::array kScales{FrequencyScale::Linear, FrequencyScale::Logarithmic,

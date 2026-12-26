@@ -44,7 +44,7 @@
     </script>
     <link rel="preload" href="fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=5">
+    <link rel="stylesheet" href="styles.css?v=6">
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -93,19 +93,11 @@
         </div>
 
         <section id="transforms" class="viewer" aria-labelledby="transform-name">
-          <div class="stage frame">
-            <div class="axes">
-              <div class="scale frequency" data-axis="hertz" aria-hidden="true"><span style="bottom:13.3%">50 Hz</span><span style="bottom:33.3%">200</span><span style="bottom:56.6%">1 kHz</span><span style="bottom:79.9%">5 kHz</span></div>
-              <div class="scale frequency" data-axis="notes" aria-hidden="true" hidden><span style="bottom:4.2%">C</span><span style="bottom:12.5%">C♯</span><span style="bottom:20.8%">D</span><span style="bottom:29.2%">D♯</span><span style="bottom:37.5%">E</span><span style="bottom:45.8%">F</span><span style="bottom:54.2%">F♯</span><span style="bottom:62.5%">G</span><span style="bottom:70.8%">G♯</span><span style="bottom:79.2%">A</span><span style="bottom:87.5%">A♯</span><span style="bottom:95.8%">B</span></div>
-              <div class="plot"><img src="assets/compare/arpeggios-cqt.webp" width="1440" height="600" alt="CQT spectrogram of the arpeggios" fetchpriority="high"></div>
-            </div>
-            <div class="scale time" aria-hidden="true"><span style="left:19.5%">1 s</span><span style="left:39.1%">2 s</span><span style="left:58.6%">3 s</span><span style="left:78.1%">4 s</span></div>
-          </div>
-
-          <form class="controls" autocomplete="off">
-            <div class="readout" aria-live="polite">
+          <form class="pane" autocomplete="off">
+            <div class="pane-head" aria-live="polite">
               <h2 id="transform-name">CQT</h2>
               <p data-about="stft" hidden>The standard spectrogram, with evenly spaced FFT bins.</p>
+              <p data-about="reassigned-stft" hidden>Moves STFT energy to its measured frequency, so lines are thinner and short notes separate.</p>
               <p data-about="log-filterbank" hidden>FFT energy grouped into bands, with the same number of bands per octave.</p>
               <p data-about="mel" hidden>Bands on the mel scale. Good for judging overall tonal balance.</p>
               <p data-about="bark" hidden>Bands that follow the ear's critical bands, which helps when checking for masking.</p>
@@ -115,43 +107,63 @@
               <p data-about="morlet-cwt" hidden>A wavelet view: short windows up high, long windows down low. Onsets stand out.</p>
               <p data-about="morse-cwt" hidden>A wavelet whose shape follows the Q scale control, so you can trade time detail for frequency detail.</p>
               <p data-about="stockwell" hidden>The window gets shorter as frequency rises, and phase is kept relative to a fixed time origin.</p>
-              <p data-about="reassigned-stft" hidden>Moves STFT energy to its measured frequency, so lines are thinner and short notes separate.</p>
               <p data-about="synchrosqueezed-cwt" hidden>Wavelet energy pulled onto each partial's instantaneous frequency, giving thin tracks.</p>
-              <p data-about="chroma" hidden>Twelve rows, one per note name, with all octaves folded together.</p>
               <p data-about="haar-wavelet-packet" hidden>Splits the signal into short blocks. Picks up sudden changes and hard edges.</p>
+              <p data-about="chroma" hidden>Twelve rows, one per note name, with all octaves folded together.</p>
               <p data-about="smoothed-pseudo-wigner-ville" hidden>Very sharp lines, with smoothing to keep cross-terms down.</p>
             </div>
-            <div>
-              <fieldset class="choices">
-                <legend class="meta">Sound</legend>
+
+            <div class="score">
+              <div class="roll" aria-hidden="true"></div>
+              <div class="scale frequency" aria-hidden="true"><span style="bottom:13.26%">50 Hz</span><span style="bottom:23.30%">100 Hz</span><span style="bottom:33.33%">200 Hz</span><span style="bottom:46.60%">500 Hz</span><span style="bottom:56.63%">1 kHz</span><span style="bottom:66.67%">2 kHz</span><span style="bottom:79.93%">5 kHz</span><span style="bottom:89.97%">10 kHz</span></div>
+              <svg class="keys" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="plot"><img src="assets/compare/arpeggios-cqt.webp?v=2" width="1440" height="600" alt="CQT spectrogram of the arpeggios" fetchpriority="high"></div>
+              <div class="scale level" aria-hidden="true"><i></i><span style="bottom:100.00%">0</span><span style="bottom:75.00%">−24</span><span style="bottom:50.00%">−48</span><span style="bottom:25.00%">−72</span><span style="bottom:0.00%">−96</span></div>
+              <div class="scale time" aria-hidden="true"><span style="left:19.53%">1 s</span><span style="left:39.06%">2 s</span><span style="left:58.59%">3 s</span><span style="left:78.12%">4 s</span><span style="left:97.66%">5 s</span></div>
+              <div class="playhead" aria-hidden="true"><i></i></div>
+            </div>
+
+            <div class="pane-foot">
+              <fieldset class="sounds">
+                <legend class="sr-only">Sound</legend>
                 <label><input type="radio" name="sound" value="chords"><span>Held chords</span></label>
                 <label><input type="radio" name="sound" value="arpeggios" checked><span>Arpeggios</span></label>
                 <label><input type="radio" name="sound" value="short-notes"><span>Short notes</span></label>
               </fieldset>
-              <fieldset class="choices">
-                <legend class="meta">Transform</legend>
-            <label><input type="radio" name="transform" value="stft"><span>STFT</span></label>
-            <label><input type="radio" name="transform" value="log-filterbank"><span>Log filterbank</span></label>
-            <label><input type="radio" name="transform" value="mel"><span>Mel</span></label>
-            <label><input type="radio" name="transform" value="bark"><span>Bark</span></label>
-            <label><input type="radio" name="transform" value="erb"><span>ERB</span></label>
-            <label><input type="radio" name="transform" value="cqt" checked><span>CQT</span></label>
-            <label><input type="radio" name="transform" value="vqt"><span>VQT</span></label>
-            <label><input type="radio" name="transform" value="morlet-cwt"><span>Morlet CWT</span></label>
-            <label><input type="radio" name="transform" value="morse-cwt"><span>Morse CWT</span></label>
-            <label><input type="radio" name="transform" value="stockwell"><span>Stockwell</span></label>
-            <label><input type="radio" name="transform" value="reassigned-stft"><span>Reassigned STFT</span></label>
-            <label><input type="radio" name="transform" value="synchrosqueezed-cwt"><span>Synchrosqueezed CWT</span></label>
-            <label><input type="radio" name="transform" value="chroma"><span>Chroma</span></label>
-            <label><input type="radio" name="transform" value="haar-wavelet-packet"><span>Haar wavelet packet</span></label>
-            <label><input type="radio" name="transform" value="smoothed-pseudo-wigner-ville"><span>Smoothed pseudo Wigner–Ville</span></label>
-              </fieldset>
-              <div class="key">
-                <span class="meta">−96 dBFS</span><span class="ramp" aria-hidden="true"></span><span class="meta">0 dBFS</span>
-                <p>Every view uses an 8,192-point analysis and a logarithmic frequency axis. Chroma always has twelve rows, one per note name.</p>
-              </div>
+              <output class="reading">48 bins per octave</output>
+              <button class="transport" type="button" hidden>Pause</button>
             </div>
+
+            <fieldset class="rail">
+              <legend class="sr-only">Transform</legend>
+            <div>
+              <label><input type="radio" name="transform" value="stft" data-settings="8,192 points"><span>STFT</span></label>
+              <label><input type="radio" name="transform" value="reassigned-stft" data-settings="8,192 points"><span>Reassigned STFT</span></label>
+            </div>
+            <div>
+              <label><input type="radio" name="transform" value="log-filterbank" data-settings="8,192 points, 384 bands"><span>Log filterbank</span></label>
+              <label><input type="radio" name="transform" value="mel" data-settings="8,192 points, 384 bands"><span>Mel</span></label>
+              <label><input type="radio" name="transform" value="bark" data-settings="8,192 points, 384 bands"><span>Bark</span></label>
+              <label><input type="radio" name="transform" value="erb" data-settings="8,192 points, 384 bands"><span>ERB</span></label>
+            </div>
+            <div>
+              <label><input type="radio" name="transform" value="cqt" data-settings="48 bins per octave" checked><span>CQT</span></label>
+              <label><input type="radio" name="transform" value="vqt" data-settings="48 bins per octave, gamma 20 Hz"><span>VQT</span></label>
+            </div>
+            <div>
+              <label><input type="radio" name="transform" value="morlet-cwt" data-settings="8,192 points, 48 bins per octave"><span>Morlet CWT</span></label>
+              <label><input type="radio" name="transform" value="morse-cwt" data-settings="8,192 points, 48 bins per octave"><span>Morse CWT</span></label>
+              <label><input type="radio" name="transform" value="stockwell" data-settings="8,192 points, 48 bins per octave"><span>Stockwell</span></label>
+              <label><input type="radio" name="transform" value="synchrosqueezed-cwt" data-settings="8,192 points, 48 bins per octave"><span>Synchrosqueezed CWT</span></label>
+              <label><input type="radio" name="transform" value="haar-wavelet-packet" data-settings="8,192 points, 256 bands"><span>Haar wavelet packet</span></label>
+            </div>
+            <div>
+              <label><input type="radio" name="transform" value="chroma" data-settings="8,192 points, 12 pitch classes"><span>Chroma</span></label>
+              <label><input type="radio" name="transform" value="smoothed-pseudo-wigner-ville" data-settings="8,192 points, 384 bands"><span>Smoothed pseudo Wigner–Ville</span></label>
+            </div>
+            </fieldset>
           </form>
+          <p class="pane-note">Levels run from −96 to 0 dBFS, and frequency from 20 Hz to 20 kHz on a log scale. Chroma has twelve rows, one per note name.</p>
         </section>
 
         <section id="examples" class="section">
@@ -247,6 +259,6 @@
         </div>
       </div>
     </footer>
-    <script src="site.js?v=3"></script>
+    <script src="site.js?v=4"></script>
   </body>
 </html>

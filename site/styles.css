@@ -100,6 +100,7 @@ h1, h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-optical-si
 h1 { font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.02; letter-spacing: -.02em; }
 h2 { font-size: 1.25rem; line-height: 1.2; letter-spacing: -.01em; }
 h3 { margin: 0; font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .nowrap { white-space: nowrap; }
 p { margin: 0 0 1em; text-wrap: pretty; }
 strong { font-weight: 600; }
@@ -318,73 +319,104 @@ a {
 
 /* ---------- Transform viewer ---------- */
 
-.viewer { padding-bottom: 56px; }
-.stage { --axis: 60px; border-radius: 0; }
+/*
+ * One pane: the transforms on the left, and a score on the right. The score
+ * stacks a piano roll over the spectrogram on one time axis, with a playhead
+ * that crosses both and lights the notes and keys that are sounding.
+ */
+.viewer { padding-bottom: 48px; }
 
-.plot {
+.pane {
+  --rail-w: 232px;
+  display: grid;
+  grid-template: "head head" auto "rail score" 1fr "foot foot" auto / var(--rail-w) minmax(0, 1fr);
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+}
+
+.pane-head {
+  grid-area: head;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  align-items: center;
+  min-height: 76px;
+  border-bottom: 1px solid var(--rule);
+}
+.pane-head h2 { padding: 10px 12px 10px 18px; font-size: 1.45rem; line-height: 1.12; }
+.pane-head p { margin: 0; padding: 10px 18px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.pane-head [hidden] { display: none; }
+
+.rail { grid-area: rail; padding-block: 8px; border-right: 1px solid var(--rule); }
+.rail > div + div { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--rule); }
+.pane label { position: relative; display: block; }
+.pane input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pane label span { display: block; color: var(--ink-2); font-size: 14px; white-space: nowrap; transition: color 150ms ease, background-color 150ms ease; }
+.pane input:checked + span { color: var(--ink); font-weight: 500; }
+.pane input:focus-visible + span { outline: 2px solid var(--teal); outline-offset: -2px; }
+.rail label span { padding: 0 12px 0 18px; line-height: 27px; }
+.rail input:checked + span { background: color-mix(in oklch, var(--teal) 16%, transparent); }
+
+.score {
+  grid-area: score;
   position: relative;
-  height: clamp(240px, min(38vw, 52vh), 440px);
-  margin-left: var(--axis);
+  display: grid;
+  grid-template: "corner roll end" 84px "hertz plot level" minmax(340px, 1fr) "base time end2" 30px / 78px minmax(0, 1fr) 52px;
   overflow: hidden;
-  background: #440154; /* the palette's -96 dBFS floor */
 }
-.plot img { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* The live edge: the same teal line the plug-in draws at "now". */
-.plot::after {
-  content: "";
+.roll {
+  grid-area: roll;
+  position: relative;
+  border-left: 1px solid var(--rule);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--rule) calc(25% - 1px) 25%);
+}
+.roll i {
   position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 2px;
-  background: #35e0c1;
-  opacity: 0;
+  height: 3px;
+  background: var(--ink-3);
+  transition: background-color 180ms ease;
 }
+.roll i.on { background: var(--teal); transition-duration: 0s; }
 
-.axes { position: relative; }
-.scale { color: var(--ink-3); font: 400 12px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.plot { grid-area: plot; position: relative; overflow: hidden; background: #440154; cursor: crosshair; }
+.plot img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plot .cross { position: absolute; inset-inline: 0; height: 1px; background: #ffffffa6; pointer-events: none; }
+.plot .cross[hidden] { display: none; }
+
+.scale { position: relative; color: var(--ink-3); font: 400 11px/1 var(--mono); font-variant-numeric: tabular-nums; }
 .scale span { position: absolute; white-space: nowrap; }
-.frequency { position: absolute; inset: 0 auto 0 0; width: var(--axis); }
-.frequency[hidden] { display: none; }
-.frequency span { right: 10px; transform: translateY(50%); }
-.time { position: relative; height: 32px; margin-left: var(--axis); }
+.frequency { grid-area: hertz; margin-right: 26px; }
+.frequency span { right: 7px; transform: translateY(50%); }
+.keys { grid-area: hertz; justify-self: end; width: 26px; height: 100%; }
+.keys rect { fill: light-dark(#dbe3e4, #cdd5d6); transition: fill 180ms ease; }
+.keys .black { fill: light-dark(#26363b, #1b282c); }
+/* Twelve tall keys need a gap; at one per semitone it would hide them. */
+.keys.is-octave rect { stroke: var(--paper); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.keys .on { fill: var(--teal); transition-duration: 0s; }
+.level { grid-area: level; }
+.level i { position: absolute; inset: 0 auto 0 10px; width: 8px; background: linear-gradient(0deg, #440154, #3b528b, #21918c, #5ec962, #fde725); }
+.level span { left: 23px; transform: translateY(50%); }
+.level span:nth-of-type(1) { transform: translateY(100%); }
+.level span:nth-of-type(5) { transform: none; }
+.time { grid-area: time; }
 .time span { top: 10px; translate: -50%; }
 
-.controls {
-  display: grid;
-  grid-template-columns: var(--rail) minmax(0, 1fr);
-  gap: 24px var(--zone-gap);
-  padding-top: 24px;
-}
-.readout h2 { font-size: 1.6rem; }
-.readout p { margin: 8px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; }
-.readout [hidden] { display: none; }
+.playhead { grid-row: 1 / 3; grid-column: 2; position: relative; pointer-events: none; }
+.playhead[hidden] { display: none; }
+.playhead i { position: absolute; inset-block: 0; left: -72px; width: 72px; border-right: 2px solid #35e0c1; background: linear-gradient(90deg, transparent, #35e0c11f); }
 
-.choices { display: flex; flex-wrap: wrap; gap: 0 22px; }
-.choices + .choices { margin-top: 20px; }
-.choices legend { float: left; width: 100%; padding: 0; }
-.choices label { position: relative; }
-.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choices span {
-  position: relative;
-  display: block;
-  padding-block: 8px;
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 24px;
-  white-space: nowrap;
-  transition: color 150ms ease;
-}
+.pane-foot { grid-area: foot; display: flex; align-items: center; gap: 20px; min-height: 46px; padding-inline: 18px 8px; border-top: 1px solid var(--rule); }
+.sounds { display: flex; flex: none; gap: 22px; }
+.sounds label span { position: relative; padding-block: 11px; line-height: 24px; }
 /* The same marker as the current page in the site navigation. */
-.choices span::after { content: ""; position: absolute; inset: auto 0 4px; height: 2px; background: var(--teal); scale: 0 1; transform-origin: left; }
-.choices input:checked + span { color: var(--ink); font-weight: 500; }
-.choices input:checked + span::after { scale: 1; }
-.choices input:focus-visible + span { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 2px; }
-
-.key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 24px 0 0; color: var(--ink-3); font-size: 14px; line-height: 1.45; }
-.key .meta { text-transform: none; }
-.key p { flex: 1 1 100%; margin: 4px 0 0; }
-.ramp { width: 140px; height: 8px; background: linear-gradient(90deg, #440154, #3b528b, #21918c, #5ec962, #fde725); border-radius: 2px; }
+.sounds label span::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--teal); scale: 0 1; transform-origin: left; }
+.sounds input:checked + span::after { scale: 1; }
+.reading { flex: 1; min-width: 0; color: var(--ink-3); font: 400 12px/1.4 var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.transport { display: inline-flex; align-items: center; gap: 8px; min-width: 84px; height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; font-size: 14px; font-weight: 500; cursor: pointer; }
+.transport[hidden] { display: none; }
+.transport::before { content: ""; width: 9px; height: 11px; background: linear-gradient(90deg, currentColor 3px, transparent 3px 6px, currentColor 6px); }
+.transport.is-paused::before { background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.pane-note { margin: 12px 0 0; color: var(--ink-3); font-size: 14px; line-height: 1.45; }
 
 /* ---------- Clips ---------- */
 
@@ -416,21 +448,36 @@ a {
 /* ---------- Narrower screens ---------- */
 
 @media (max-width: 819.98px) {
-  .section, .controls { grid-template-columns: minmax(0, 1fr); }
+  .section { grid-template-columns: minmax(0, 1fr); }
   .section { row-gap: 24px; padding-block: 24px 48px; }
   .section-label { position: static; }
   .section-body > .ledger:first-child { margin-top: -12px; }
-  .readout { min-height: 6.5rem; }
   .site-footer { margin-top: 24px; }
   .site-footer-row { flex-direction: column; }
+}
+
+@media (max-width: 759.98px) {
+  .pane { grid-template: "head" auto "score" auto "foot" auto "rail" auto / minmax(0, 1fr); }
+  .pane-head { display: block; min-height: 124px; }
+  .pane-head h2 { padding: 14px 16px 0; }
+  .pane-head p { padding: 4px 16px 14px; }
+  .score { grid-template: "corner roll" 64px "hertz plot" 260px "base time" 28px / 66px minmax(0, 1fr); }
+  .level { display: none; }
+  .keys { width: 18px; }
+  .frequency { margin-right: 18px; }
+  .pane-foot { flex-wrap: wrap; gap: 0 16px; padding-inline: 16px 6px; }
+  .sounds { flex-basis: 100%; }
+  .reading { text-align: left; }
+  .transport { min-width: 0; }
+  .time span:last-child { display: none; }
+  .rail { border-top: 1px solid var(--rule); border-right: 0; }
+  .rail > div { display: flex; flex-wrap: wrap; padding-inline: 6px; }
+  .rail label span { padding-inline: 10px; line-height: 40px; }
 }
 
 @media (max-width: 600px) {
   .site-header nav { gap: 18px; }
   .site-header nav a:not(.keep) { display: none; }
-  .stage { --axis: 52px; }
-  .choices span { padding-block: 10px; }
-  .choices span::after { bottom: 6px; }
 }
 
 @media (max-width: 559.98px) {
@@ -442,13 +489,13 @@ a {
 @media (hover: hover) and (pointer: fine) {
   a:hover { text-decoration-color: var(--teal); }
   .btn:hover { background: color-mix(in oklch, var(--ink) 86%, var(--paper)); }
-  .site-header nav a:hover, .footer-links a:hover, .choices label:hover span { color: var(--ink); }
+  .site-header nav a:hover, .footer-links a:hover, .pane label:hover span { color: var(--ink); }
+  .transport:hover { background: var(--paper-2); }
   .theme-toggle:hover { background: var(--paper-2); color: var(--ink); }
 }
 
 @keyframes rise { from { opacity: 0; translate: 0 8px; } }
 @keyframes sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@keyframes edge { from { left: 0; opacity: 1; } 92% { opacity: 1; } to { left: calc(100% - 2px); opacity: 0; } }
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
@@ -457,9 +504,8 @@ a {
   .page-head > :nth-child(2) { animation-delay: 50ms; }
   .page-head > :nth-child(3) { animation-delay: 100ms; }
   .page-head > :nth-child(4) { animation-delay: 150ms; }
-  .choices span::after { transition: scale 200ms var(--ease-out); }
+  .sounds label span::after { transition: scale 200ms var(--ease-out); }
   .plot .incoming { animation: sweep 700ms var(--ease-in-out) both; }
-  .plot.is-sweeping::after { animation: edge 700ms var(--ease-in-out) both; }
 
   @media (hover: hover) and (pointer: fine) {
     .action-link:hover .arrow { translate: var(--nudge); }
