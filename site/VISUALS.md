@@ -44,15 +44,6 @@ Twenty-four ascending short notes alternate duration and velocity. Octave
 punctuations every six steps expose onset localization, ridge concentration,
 and cross-term behavior.
 
-## Transform viewer
-
-The viewer stacks a piano roll over the spectrogram on one time axis. The roll,
-the keyboard, and the playhead are drawn by `site.js`, which holds a copy of the
-phrases in `makeNoteEvents()`; change both together. The images are drawn with
-the plug-in's own row reading (`SpectrogramRaster.h`). They are shifted by half
-an analysis window, except for CQT and VQT, so that a note starts on the image
-where it starts on the roll.
-
 ## Page design
 
 The page matches David Millard's personal site. Its fonts, colour tokens, and
@@ -114,9 +105,6 @@ Run:
 ```sh
 make site-visuals
 ```
-
-To render only the transform viewer's images, pass `--comparison-only` to
-`SineSodaSiteVisuals`.
 
 The packaging step requires Pillow. A non-default interpreter can be supplied
 with `SITE_VISUALS_PYTHON=/path/to/python`.
