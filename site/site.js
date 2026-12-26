@@ -66,60 +66,160 @@
   markScroll();
 }());
 
-// Transform viewer: any transform on any of the three phrases.
+// The plug-in window. The menus and sliders are here; a worker runs the plug-in's
+// analysis and drawing code (tools/web) on a looping phrase and draws the display.
 (function () {
-  var form = document.querySelector('.controls');
-  var plot = document.querySelector('.plot');
+  var form = document.querySelector('.live');
+  var plugin = form.querySelector('.plugin');
+  var display = form.querySelector('.display');
+  var canvas = display.querySelector('canvas');
   var title = document.getElementById('transform-name');
   var abouts = form.querySelectorAll('[data-about]');
-  var axes = document.querySelectorAll('[data-axis]');
-  var request = 0;
+  var inputs = form.querySelectorAll('[data-parameter]');
 
-  function source(sound, transform) {
-    return 'assets/compare/' + sound + '-' + transform + '.webp';
-  }
+  if (!window.Worker || !window.WebAssembly || !canvas.transferControlToOffscreen) return;
 
-  function labelOf(name) {
-    return form.querySelector('input[name="' + name + '"]:checked + span').textContent;
-  }
-
-  function show() {
-    var sound = form.elements.sound.value;
-    var transform = form.elements.transform.value;
-    var current = ++request;
-    var image = new Image(1440, 600);
-    image.alt = labelOf('transform') + ' spectrogram of the ' + labelOf('sound').toLowerCase();
-
-    title.textContent = labelOf('transform');
-    abouts.forEach(function (about) { about.hidden = about.dataset.about !== transform; });
-
-    image.onload = function () {
-      if (current !== request) return; // A later choice has already replaced this one.
-      var previous = plot.querySelectorAll('img');
-      var finish = function () { previous.forEach(function (old) { old.remove(); }); };
-      axes.forEach(function (axis) {
-        axis.hidden = (axis.dataset.axis === 'notes') !== (transform === 'chroma');
-      });
-      image.className = 'incoming';
-      previous[previous.length - 1].after(image);
-      plot.classList.remove('is-sweeping');
-      void plot.offsetWidth; // Restarts the edge animation.
-      plot.classList.add('is-sweeping');
-      if (getComputedStyle(image).animationName === 'none') finish();
-      else image.addEventListener('animationend', finish, { once: true });
+  // Ranges, steps and curves from the SineSoda constructor in src/plugin/SineSoda.cpp.
+  function power(exponent) {
+    return {
+      value: function (position, low, high) { return low + Math.pow(position, exponent) * (high - low); },
+      position: function (value, low, high) { return Math.pow((value - low) / (high - low), 1 / exponent); },
     };
-    image.src = source(sound, transform);
+  }
+  var exponential = {
+    value: function (position, low, high) { return low * Math.pow(high / low, position); },
+    position: function (value, low, high) { return Math.log(value / low) / Math.log(high / low); },
+  };
+  var SLIDERS = {
+    4: { start: 192, low: 24, high: 512, step: 1, unit: '', curve: power(1) },
+    6: { start: 20, low: 10, high: 2000, step: 1, unit: ' Hz', curve: power(3) },
+    7: { start: 20000, low: 1000, high: 24000, step: 10, unit: ' Hz', curve: exponential },
+    8: { start: 1, low: 0.25, high: 4, step: 0.01, unit: ' x', curve: power(1) },
+    9: { start: 0, low: 0, high: 200, step: 0.1, unit: ' Hz', curve: power(2) },
+    10: { start: -96, low: -160, high: -24, step: 1, unit: ' dBFS', curve: power(1) },
+    11: { start: 6, low: -24, high: 12, step: 0.5, unit: ' dBFS', curve: power(1) },
+    15: { start: 0, low: -100, high: 100, step: 0.1, unit: ' cents', curve: power(1) },
+  };
+  var DISPLAY_SCALE = 13;
+  var TRANSFORM = 0;
+  var LOGARITHMIC = 1;
+  var CHROMA = 12;
+
+  var worker = new Worker('player/player.js?v=1');
+  var values = new Array(16).fill(0);
+
+  function read(input) {
+    var index = input.dataset.parameter;
+    var slider = SLIDERS[index];
+    var text;
+    if (slider) {
+      var value = slider.curve.value(Number(input.value), slider.low, slider.high);
+      value = Math.min(Math.max(Math.round(value / slider.step) * slider.step, slider.low), slider.high);
+      values[index] = value;
+      text = value.toFixed(slider.step >= 1 ? 0 : slider.step === 0.01 ? 2 : 1).replace(/^-(0\.?0*)$/, '$1') + slider.unit;
+      input.nextElementSibling.textContent = text;
+      input.setAttribute('aria-valuetext', text);
+      input.style.setProperty('--fill', input.value * 100 + '%');
+    } else if (input.type === 'checkbox') {
+      values[index] = input.checked ? 1 : 0;
+      input.previousElementSibling.textContent = input.checked ? 'Paused' : 'Live';
+    } else {
+      values[index] = input.selectedIndex;
+      input.previousElementSibling.textContent = input.options[input.selectedIndex].text;
+    }
   }
 
-  form.addEventListener('change', show);
-  form.addEventListener('submit', function (event) { event.preventDefault(); });
+  function reset(input) {
+    var slider = SLIDERS[input.dataset.parameter];
+    input.value = slider.curve.position(slider.start, slider.low, slider.high);
+  }
 
-  // Fetch a view as soon as the pointer reaches its button, so the change is immediate.
-  form.addEventListener('pointerover', function (event) {
-    var input = event.target;
-    if (input.name === 'transform') new Image().src = source(form.elements.sound.value, input.value);
-    if (input.name === 'sound') new Image().src = source(input.value, form.elements.transform.value);
+  function sendParameters() { worker.postMessage({ type: 'parameters', values: values }); }
+
+  function sendPhrase() {
+    worker.postMessage({ type: 'phrase', phrase: Number(form.elements.phrase.value) });
+  }
+
+  // The plug-in's window is never narrower than this; a phone shows it smaller.
+  var NARROWEST = 520;
+  var zoom = 1;
+
+  function resize() {
+    var box = display.getBoundingClientRect();
+    if (!box.width) return;
+    var density = Math.min(window.devicePixelRatio || 1, 2);
+    zoom = Math.min(1, box.width / NARROWEST);
+    worker.postMessage({
+      type: 'resize',
+      width: box.width / zoom,
+      height: box.height / zoom,
+      pixelWidth: Math.round(box.width * density),
+      pixelHeight: Math.round(box.height * density),
+    });
+  }
+
+  form.addEventListener('input', function (event) {
+    if (event.target.name === 'phrase') {
+      sendPhrase();
+      return;
+    }
+    read(event.target);
+    if (Number(event.target.dataset.parameter) === TRANSFORM) {
+      title.textContent = event.target.options[event.target.selectedIndex].text;
+      abouts.forEach(function (about) { about.hidden = Number(about.dataset.about) !== values[TRANSFORM]; });
+    }
+    sendParameters();
   });
+  form.addEventListener('submit', function (event) { event.preventDefault(); });
+  form.addEventListener('dblclick', function (event) {
+    if (event.target.type !== 'range') return;
+    reset(event.target);
+    read(event.target);
+    sendParameters();
+  });
+
+  function pointer(event, inside) {
+    var box = canvas.getBoundingClientRect();
+    return { type: 'pointer', x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom, inside: inside };
+  }
+  canvas.addEventListener('pointermove', function (event) { worker.postMessage(pointer(event, true)); });
+  canvas.addEventListener('pointerleave', function (event) { worker.postMessage(pointer(event, false)); });
+  // As in the plug-in, the wheel moves through the notes unless all of them are shown.
+  canvas.addEventListener('wheel', function (event) {
+    if (values[DISPLAY_SCALE] === LOGARITHMIC || values[TRANSFORM] === CHROMA || event.ctrlKey) return;
+    var message = pointer(event, true);
+    var delta = event.deltaY || event.deltaX; // Shift turns the wheel sideways on some systems.
+    event.preventDefault();
+    message.type = 'wheel';
+    message.delta = -delta / (event.deltaMode === 0 ? 40 : 1);
+    message.fine = event.shiftKey;
+    worker.postMessage(message);
+  }, { passive: false });
+
+  var visible = true;
+  function run() { worker.postMessage({ type: 'run', running: visible && !document.hidden }); }
+  document.addEventListener('visibilitychange', run);
+  new IntersectionObserver(function (entries) {
+    visible = entries[entries.length - 1].isIntersecting;
+    run();
+  }).observe(display);
+
+  worker.onmessage = function () {
+    form.classList.add('is-running');
+    plugin.disabled = false;
+  };
+
+  inputs.forEach(function (input) {
+    if (input.type === 'range') reset(input);
+    if (input.type === 'checkbox') input.checked = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    read(input);
+  });
+  var surface = canvas.transferControlToOffscreen();
+  worker.postMessage({ type: 'canvas', canvas: surface }, [surface]);
+  sendPhrase();
+  sendParameters();
+  new ResizeObserver(resize).observe(display);
+  run();
 }());
 
 // Clips play while they are on screen. Each has a pause button, and none starts on

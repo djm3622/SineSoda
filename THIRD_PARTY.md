@@ -45,7 +45,8 @@ VSTGUI.
 - Copyright: Google and the Roboto authors
 
 The font is embedded in the VST3 bundle so text rendering does not depend on
-fonts installed on the host system.
+fonts installed on the host system. The website serves a subset of it as
+`site/fonts/roboto-regular.woff2`.
 
 ## Newsreader, Geist, and Geist Mono
 

@@ -16,7 +16,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROBOTO_PATH = Path("resources/fonts/Roboto-Regular.ttf")
 FEATURE_FPS = 20
-COMPARISON_PHRASES = ("chords", "arpeggios", "short-notes")
 TUTORIAL_FPS = 30
 FEATURE_OUTPUT_WIDTH = 1000
 FEATURE_PIANO_HEIGHT = 300
@@ -244,21 +243,6 @@ def load_rgb(path: Path) -> Image.Image:
 
 def font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(ROBOTO_PATH, size=size)
-
-
-def package_comparison(input_root: Path, output_root: Path) -> None:
-    """Package every transform on every phrase for the page's transform viewer."""
-    destination = output_root / "compare"
-    destination.mkdir(parents=True, exist_ok=True)
-    for phrase in COMPARISON_PHRASES:
-        for spec in TRANSFORMS:
-            name = f"{phrase}-{spec.slug}"
-            load_rgb(input_root / "comparison" / f"{name}.ppm").save(
-                destination / f"{name}.webp",
-                format="WEBP",
-                quality=86,
-                method=6,
-            )
 
 
 def is_black_key(midi_note: int) -> bool:
@@ -1030,7 +1014,6 @@ def main() -> None:
     if template.size != (2228, 1470):
         raise ValueError(f"unexpected UI template dimensions: {template.size}")
 
-    package_comparison(args.input, args.output)
     package_feature_animations(args.input, args.output, template)
     package_transform_tutorial(args.input, args.output, template)
     package_scale_tutorial(args.input, args.output, template)

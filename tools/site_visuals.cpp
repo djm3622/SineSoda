@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "SitePhrases.h"
 #include "sinesoda/dsp/AnalysisSettings.h"
 #include "sinesoda/dsp/FrequencyScale.h"
 #include "sinesoda/dsp/SpectralFrame.h"
@@ -26,8 +27,12 @@ using sinesoda::dsp::FrequencyScale;
 using sinesoda::dsp::SpectralFrame;
 using sinesoda::dsp::StreamingAnalyzer;
 using sinesoda::dsp::TransformKind;
+using sinesoda::site::kSampleRate;
+using sinesoda::site::makeNoteEvents;
+using sinesoda::site::NoteEvent;
+using sinesoda::site::SignalKind;
+using sinesoda::site::synthesizeEvents;
 
-constexpr double kSampleRate = 48000.0;
 constexpr std::size_t kFftSize = 8192;
 constexpr std::size_t kHopSize = 1024;
 constexpr std::size_t kHistoryFrames = 96;
@@ -37,12 +42,6 @@ constexpr std::size_t kAnimationFrames = 96;
 // when frames are composited into the captured FL Studio-hosted interface.
 constexpr int kCanvasWidth = 946;
 constexpr int kCanvasHeight = 420;
-// The product page compares every transform on every phrase. These renders use a
-// longer phrase and the plugin's fastest update setting (Speed 1/16 FFT).
-constexpr std::size_t kComparisonHopSize = kFftSize / 16;
-constexpr std::size_t kComparisonFrames = 480;
-constexpr int kComparisonWidth = 1440;
-constexpr int kComparisonHeight = 600;
 constexpr double kMinFrequency = 20.0;
 constexpr double kMaxFrequency = 20000.0;
 
@@ -82,15 +81,6 @@ constexpr std::array<std::string_view, kTransforms.size()> kSlugs{
     "smoothed-pseudo-wigner-ville",
 };
 
-enum class SignalKind { HarmonicResolution, PitchStructure, TransientMotion };
-
-struct NoteEvent {
-  double start = 0.0;
-  double duration = 0.0;
-  int midiNote = 60;
-  double velocity = 1.0;
-};
-
 struct Rgb {
   unsigned char red = 0;
   unsigned char green = 0;
@@ -113,98 +103,6 @@ struct Image {
     }
   }
 };
-
-double midiToHertz(int note) {
-  return 440.0 * std::pow(2.0, (static_cast<double>(note) - 69.0) / 12.0);
-}
-
-std::vector<NoteEvent> makeNoteEvents(SignalKind kind, double duration) {
-  std::vector<NoteEvent> events;
-  const double usableDuration = std::max(duration, 1.0);
-  if (kind == SignalKind::HarmonicResolution) {
-    constexpr std::array<std::array<int, 6>, 4> chords{{
-        {{36, 43, 48, 52, 59, 62}},
-        {{38, 45, 48, 53, 57, 64}},
-        {{29, 36, 41, 45, 52, 55}},
-        {{31, 38, 41, 47, 52, 57}},
-    }};
-    const double chordDuration = usableDuration / static_cast<double>(chords.size());
-    for (std::size_t chord = 0; chord < chords.size(); ++chord) {
-      for (std::size_t voice = 0; voice < chords[chord].size(); ++voice) {
-        events.push_back({chordDuration * static_cast<double>(chord), chordDuration * 0.91,
-                          chords[chord][voice], 0.58 + 0.07 * static_cast<double>(voice)});
-      }
-    }
-  } else if (kind == SignalKind::PitchStructure) {
-    constexpr std::array<std::array<int, 5>, 4> chords{{
-        {{48, 52, 55, 59, 62}},
-        {{45, 48, 52, 55, 59}},
-        {{41, 45, 48, 52, 55}},
-        {{43, 47, 50, 53, 57}},
-    }};
-    const double step = usableDuration / 20.0;
-    for (std::size_t chord = 0; chord < chords.size(); ++chord) {
-      for (std::size_t voice = 0; voice < chords[chord].size(); ++voice) {
-        const double start = step * static_cast<double>(chord * 5 + voice);
-        events.push_back({start, step * 1.42, chords[chord][voice],
-                          0.66 + 0.06 * static_cast<double>((voice + chord) % 4)});
-      }
-    }
-  } else {
-    const double step = usableDuration / 24.0;
-    for (int index = 0; index < 24; ++index) {
-      const int ascending = 36 + index;
-      const int note = index % 6 == 5 ? ascending + 12 : ascending;
-      const double noteDuration = index % 4 == 0 ? step * 0.82 : step * 0.34;
-      events.push_back(
-          {step * static_cast<double>(index), noteDuration, note, index % 3 == 0 ? 1.0 : 0.72});
-      if (index % 6 == 0) {
-        events.push_back({step * static_cast<double>(index), step * 0.18, note + 19, 0.82});
-      }
-    }
-  }
-  return events;
-}
-
-std::vector<float> synthesizeEvents(std::size_t size, const std::vector<NoteEvent>& events) {
-  std::vector<float> signal(size, 0.0F);
-  constexpr double twoPi = 2.0 * std::numbers::pi_v<double>;
-  for (const auto& event : events) {
-    const std::size_t first =
-        std::min(size, static_cast<std::size_t>(std::max(event.start, 0.0) * kSampleRate));
-    const std::size_t last =
-        std::min(size, static_cast<std::size_t>((event.start + event.duration) * kSampleRate));
-    const double fundamental = midiToHertz(event.midiNote);
-    for (std::size_t sample = first; sample < last; ++sample) {
-      const double localTime = static_cast<double>(sample - first) / kSampleRate;
-      const double remaining = static_cast<double>(last - sample) / kSampleRate;
-      const double attack = std::min(localTime / 0.012, 1.0);
-      const double release = std::min(remaining / std::min(0.11, event.duration * 0.35), 1.0);
-      const double envelope = attack * release;
-      double value = 0.0;
-      for (int harmonic = 1; harmonic <= 7; ++harmonic) {
-        const double frequency = fundamental * static_cast<double>(harmonic);
-        if (frequency >= kSampleRate * 0.49) {
-          break;
-        }
-        const double amplitude = 1.0 / std::pow(static_cast<double>(harmonic), 1.28);
-        value += amplitude * std::sin(twoPi * frequency * localTime + 0.11 * harmonic);
-      }
-      signal[sample] += static_cast<float>(0.075 * event.velocity * envelope * value);
-    }
-  }
-  float peak = 0.0F;
-  for (const float sample : signal) {
-    peak = std::max(peak, std::abs(sample));
-  }
-  if (peak > 0.92F) {
-    const float scale = 0.92F / peak;
-    for (float& sample : signal) {
-      sample *= scale;
-    }
-  }
-  return signal;
-}
 
 std::vector<float> synthesizeLoopingSignal(std::size_t size, SignalKind kind,
                                            std::size_t loopStartSample, std::size_t loopSize) {
@@ -411,19 +309,6 @@ Image renderLoopSnapshot(const AnalysisSettings& settings, TransformKind transfo
   return renderSpectrogram(transformFrames, transform, transformFrames.size() - 1);
 }
 
-Image renderComparison(TransformKind transform, SignalKind signalKind) {
-  AnalysisSettings settings = makeSettings(transform);
-  settings.hopSize = kComparisonHopSize;
-  const std::size_t requiredSamples = sinesoda::dsp::makeTransform(settings)->requiredSamples();
-  const std::size_t loopSize = kComparisonFrames * kComparisonHopSize;
-  const std::size_t signalSize = requiredSamples + 2 * loopSize;
-  const auto signal =
-      synthesizeLoopingSignal(signalSize, signalKind, signalSize - loopSize, loopSize);
-  const auto frames = analyze(settings, signal);
-  return renderSpectrogram(frames, transform, frames.size() - 1, FrequencyScale::Logarithmic,
-                           kComparisonWidth, kComparisonHeight, kComparisonFrames);
-}
-
 void writePpm(const std::filesystem::path& path, const Image& image) {
   std::ofstream output(path, std::ios::binary);
   if (!output) {
@@ -459,9 +344,7 @@ int main(int argc, char** argv) {
     const auto animationRoot = outputRoot / "animations";
     const auto parameterSweepRoot = outputRoot / "parameter-sweeps";
     const auto scaleRoot = outputRoot / "scales";
-    const auto comparisonRoot = outputRoot / "comparison";
     std::filesystem::create_directories(snapshotRoot);
-    std::filesystem::create_directories(comparisonRoot);
     std::filesystem::create_directories(animationRoot);
     std::filesystem::create_directories(parameterSweepRoot);
     std::filesystem::create_directories(scaleRoot);
@@ -484,16 +367,6 @@ int main(int argc, char** argv) {
       const auto slug = std::string(kSlugs[index]);
       writePpm(snapshotRoot / (slug + ".ppm"),
                renderSpectrogram(transformFrames, transform, transformFrames.size() - 1));
-
-      constexpr std::array<std::pair<SignalKind, std::string_view>, 3> kPhrases{{
-          {SignalKind::HarmonicResolution, "chords"},
-          {SignalKind::PitchStructure, "arpeggios"},
-          {SignalKind::TransientMotion, "short-notes"},
-      }};
-      for (const auto& [phrase, phraseSlug] : kPhrases) {
-        writePpm(comparisonRoot / (std::string(phraseSlug) + "-" + slug + ".ppm"),
-                 renderComparison(transform, phrase));
-      }
 
       const auto [lowSettings, highSettings] = makeParameterSweepSettings(transform);
       writePpm(parameterSweepRoot / (slug + "-low.ppm"),

@@ -160,7 +160,13 @@ set(
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/plugin/TestPlugin.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/benchmark_transforms.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/tools/exhaustive_qa.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/tools/site_visuals.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/SitePhrases.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/site_visuals.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/web/player.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/web/include/IControl.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/web/include/IGraphics.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/web/include/nanovg.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/tools/web/include/sinesoda/runtime/AnalysisEngine.h)
 find_program(
   SINESODA_CLANG_FORMAT_EXECUTABLE
   NAMES clang-format clang-format-18

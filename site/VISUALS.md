@@ -18,7 +18,7 @@ The page provides descriptive text as accessible HTML.
 
 | Site space | Source and view | Delivered assets |
 |---|---|---|
-| Transform viewer | All 15 transforms on each of the three phrases, so any two views can be compared on the same sound | `assets/compare/<phrase>-<transform>.webp` |
+| Plug-in window | The plug-in's analysis and display code running in the page, on any of the three phrases | `player/player.js`, `player/player.wasm`, `assets/display.webp` (shown until it starts) |
 | Harmonic-resolution story | Sustained extended chords and playhead synchronized to a scrolling CQT in the real plugin surface | `assets/harmonic-resolution.mp4` |
 | Transient-localization story | Short ascending notes and playhead synchronized to frequency-reassigned STFT | `assets/transient-localization.mp4` |
 | Pitch-class story | Arpeggiated harmonic functions and playhead synchronized to Chroma | `assets/pitch-class-motion.mp4` |
@@ -44,6 +44,25 @@ Twenty-four ascending short notes alternate duration and velocity. Octave
 punctuations every six steps expose onset localization, ridge concentration,
 and cross-term behavior.
 
+## Plug-in window
+
+`tools/web/player.cpp` compiles `src/dsp`, `src/ui`, and
+`src/plugin/SpectrogramControl.cpp` to WebAssembly without changes. The headers in
+`tools/web/include` replace the parts of iPlug2 that the control uses with calls
+on an HTML canvas (`canvas.js`). Everything runs in a worker (`worker.js`).
+
+The menus and sliders are HTML. Their layout and colours in `styles.css`, and their
+ranges and curves in `site.js`, are copied from `src/plugin/SineSoda.cpp`, so a
+change there needs copying here.
+
+It differs from the plug-in in three ways. A changed setting redraws the whole
+picture at once, because the phrase is known in advance. Slow transforms are drawn
+coarsely first and then in full. A frozen display still follows the settings.
+
+After a change to any of these sources, run `make site-player` with Emscripten on
+the path, commit `site/player/`, and raise the `?v=` numbers in `site.js` and
+`index.html`.
+
 ## Page design
 
 The page matches David Millard's personal site. Its fonts, colour tokens, and
@@ -55,9 +74,7 @@ keep the plug-in's own colours in both themes.
 
 - Sample rate: 48 kHz
 - Analysis size: 8,192 points
-- Hop size: 1,024 samples for the clips, 512 samples (Speed 1/16 FFT) for the
-  transform viewer
-- Transform viewer: 480 frames (5.12 seconds) at 1,440 × 600
+- Hop size: 1,024 samples
 - Snapshot frequency mapping: logarithmic, 20 Hz–20 kHz
 - Frequency-oriented density: 384 bands, 48 bins per octave
 - Native plugin editor: 1,100 × 700 logical pixels, captured at 2× scale
@@ -111,6 +128,6 @@ with `SITE_VISUALS_PYTHON=/path/to/python`.
 
 `SineSodaSiteVisuals` writes raw transform frames to
 `artifacts/qa/site-visual-export/`. `tools/package_site_visuals.py` clips them
-into the captured SineSoda surface, packages the viewer images as WebP, and encodes
+into the captured SineSoda surface and encodes
 the feature and tutorial clips as MP4 with a WebP poster each. `ffmpeg` must be
 on the path.
